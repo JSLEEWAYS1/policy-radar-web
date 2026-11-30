@@ -114,6 +114,7 @@ async function certStore() {
 // 만드는 중·완료·실패 상태는 레이더 쪽 PC 작업 결과를 GitHub Actions가 되돌려 쓴다(서버가 회원 쓰기를 늘 「요청됨」으로 바꾼다).
 async function proposalStore() {
   const T = () => sb.from('proposal_req');
+  let revOn = null;   // 수정 요청 표(proposal_rev) 있음 true · 없음 false · 아직 모름 null
   const probe = await T().select('no').limit(1);
   if (probe.error) {
     const m = String(probe.error.code || '') + ' ' + String(probe.error.message || '');
@@ -129,12 +130,26 @@ async function proposalStore() {
       if (r.error) r = await T().select('no, state, at, result').order('at', {ascending: false}).limit(300);  // dl 칸 추가 전(proposal_fast.sql 실행 전)
       // req(사업명·발주처·마감 — 요청할 때 남긴 값)는 레이더 목록에서 빠진 사업도 「제안서 작성 사업」 칸에 이름이 보이게 함께 읽는다
       const REQ = ['title', 'org', 'opp', 'stage', 'budget', 'deadline'];
+      // 수정 요청(11/30, supabase/proposal_rev.sql): 사업마다 회원이 남긴 수정 요청 글과 반영 상태. 표가 아직 없으면 빈 목록
+      const RV = {};
+      if (revOn !== false) {
+        const v = await sb.from('proposal_rev').select('id, no, body, target, state, note, at, done_at, requested_by').order('at', {ascending: true}).limit(1000);
+        if (v.error) { const m = String(v.error.code || '') + ' ' + String(v.error.message || ''); if (/42P01|PGRST205|PGRST106|does not exist|schema cache/i.test(m)) revOn = false; }
+        else { revOn = true; (v.data || []).forEach(y => { (RV[y.no] = RV[y.no] || []).push({id: y.id, body: y.body, target: y.target, state: y.state, note: y.note || '',
+          at: kst(y.at), doneAt: y.done_at ? kst(y.done_at) : '', mine: !!me && y.requested_by === me.id}); }); }
+      }
       return (chk(r) || []).map(x => { const q = x.req && typeof x.req === 'object' ? x.req : {}; const base = {};
         REQ.forEach(k => { if (typeof q[k] === 'string') base[k] = q[k]; });
         if (q.firm && typeof q.firm === 'object') base.firm = q.firm;   // 제안사명(주관사·컨소사, 11/17)
         return Object.assign(base, x.result || {}, {no: x.no, state: x.state, at: kst(x.at), dl: Array.isArray(x.dl) ? x.dl : null,
-          cancel: x.cancel_at ? kst(x.cancel_at).slice(5).replace('-', '/') : null}); });
+          cancel: x.cancel_at ? kst(x.cancel_at).slice(5).replace('-', '/') : null, revs: RV[x.no] || []}); });
     },
+    // 수정 요청 남기기·철회(11/30): 서버(proposal_rev_guard)가 상태를 «접수»로 두고, 레이더 쪽 제작 실행이 반영한 뒤 상태·메모를 되돌려 쓴다
+    revOk: () => revOn === true,
+    rev: async (no, body, target) => { if (revOn !== true) { const e = new Error('수정 요청 서버 설정 전'); e.code = 'setup'; throw e; }
+      chk(await sb.from('proposal_rev').insert({no, body, target})); },
+    revDel: async id => { const d = chk(await sb.from('proposal_rev').delete().eq('id', id).eq('state', 'queued').select('id'));
+      if (!Array.isArray(d) || !d.length) { const e = new Error('이미 반영이 시작돼 철회할 수 없습니다'); e.code = 'late'; throw e; } },
     request: async (no, req) => chk(await T().upsert({no, req, state: 'queued'}, {onConflict: 'no'})),
     // 만들기 취소(11/17): 요청됨·만드는 중인 요청에 취소 시각만 남긴다 — 서버(proposal_req_guard)가 그 칸만 받고, 레이더 쪽이 다음 단계에서 멈춘다
     cancel: async no => { const d = chk(await T().update({cancel_at: new Date().toISOString()}).eq('no', no).in('state', ['queued', 'working']).select('no, cancel_at'));

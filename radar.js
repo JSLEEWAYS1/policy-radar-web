@@ -221,6 +221,16 @@ var PREQ = {}, PREQ_ON = false, PREQ_SRC = '', preqSet = null, preqUid = null, p
 const preqCancel = r => !!r && r.state === 'error' && /취소/.test(String(r.msg || ''));
 // 11/17 사업기획팀장 «만들기 취소 단추 — 생성 및 생성 대기 중 작업 중지», «제안사명 칸 — 주관사 : / 컨소사 :»
 var preqStop = null, preqFirm = null;
+/* 수정 요청(사업기획팀장 11/30 «제안서 작성란에는 제안서 수정요청사항을 기입할 수 있는 칸을 만들어서, 해당 요청이 들어오면 수정할 수 있도록»):
+   「제안서 작성 사업」 줄마다 수정 요청 글과 대상(둘 다·정성제안서·발표자료)을 남기면, 제작 실행이 지난 판에서 고쳐 새 판을 올린다.
+   요청은 접수 → 반영 중 → 반영 완료(또는 반영 안 함 + 사유)로 보이고, 반영이 시작되기 전에는 자기 요청을 철회할 수 있다.
+   회원 홈페이지는 회원 서버 proposal_rev 표(supabase/proposal_rev.sql), 레이더 페이지는 요청 대기열 문서의 revs 칸에 쌓인다 */
+var preqRev = null, preqRevDel = null, preqRevOk = () => true;
+const REV_T = {both: '제안서·발표 둘 다', proposal: '정성제안서만', deck: '발표자료만'};
+const REV_S = {queued: ['접수', ''], working: ['반영 중', ' pre'], done: ['반영 완료', ' ok'], rejected: ['반영 안 함', ' gap']};
+const REVF = {}, REVOPEN = new Set();   // 사업별 쓰는 중인 글·대상(다시 그려도 남게), 펼쳐 둔 수정 요청 칸
+let REVFOCUS = null;
+const preqRevMode = st => !!st && !!st.rev && typeof st.rev === 'object' && preqBusy(st);   // 완료본을 고치는 중(수정 대기·반영 중)
 const MKF = {};   // 열어 둔 제안사명 칸: 공고번호 → {mode: 'new'|'edit', lead, cons}
 const FIRM_KEY = 'w1.firm';
 const firmLast = () => { try { return JSON.parse(localStorage.getItem(FIRM_KEY) || 'null') || {}; } catch(e){ return {}; } };
@@ -312,7 +322,7 @@ function bidBox(x, o){
   const busy = preqBusy(st);
   // 경량화 버튼(11/17 22:32 사업기획팀장): 고르면 경량화 제안서·발표자료(사용량 70%, 22:45 개정)로 만든다 — 주관사와 상관없이 이 버튼으로만
   const btn = PREQ_ON ? `<button type="button" class="btn mk" data-mkprop="${esc(x.no)}"${busy || MKF[x.no] ? ' disabled' : ''}>${st && st.state === 'done' ? '다시 만들기' : '제안서·발표자료 만들기'}</button><button type="button" class="btn mk lite" data-mkprop="${esc(x.no)}" data-mklight="1" title="사용량 70% — 목차·내용 구성은 충분히, 전략·구조화 디테일은 가볍게"${busy || MKF[x.no] ? ' disabled' : ''}>경량화로 만들기</button>` : '';
-  const xb = PREQ_ON && busy && !st.cancel && preqStop ? `<button type="button" class="btn mkx" data-mkcancel="${esc(x.no)}">만들기 취소</button>` : '';
+  const xb = PREQ_ON && busy && !st.cancel && !preqRevMode(st) && preqStop ? `<button type="button" class="btn mkx" data-mkcancel="${esc(x.no)}">만들기 취소</button>` : '';
   const dls = preqDls(x.no);
   return `<div class="bidbox"><div class="bl"><span class="kl">경쟁강도</span><b class="clv l${E.lv}">${CLV[E.lv]}</b><span class="nmeta">${E.why.map(esc).join(' · ')}</span></div>${price}
     ${btn || stTxt ? `<div class="mkrow">${btn}${xb}${stTxt}</div>` : ''}${MKF[x.no] && MKF[x.no].mode === 'new' ? mkForm(x.no) : ''}${firmLine(x.no)}${dls}</div>`;
@@ -320,6 +330,9 @@ function bidBox(x, o){
 function preqStTxt(no){
   const st = PREQ[no];
   if(preqBusy(st) && st.cancel) return `<span class="mkst err">취소 요청됨 ${esc(st.cancel)} — 지금 하던 단계에서 멈추고 만들지 않습니다(늦어도 1시간 안)</span>`;
+  if(preqRevMode(st)){ const k = (st.revs || []).filter(v => v && (v.state === 'queued' || v.state === 'working')).length;
+    return st.state === 'queued' ? `<span class="mkst">수정 요청 <b>${k || 1}</b>건 접수 — 다음 제작 실행이 지난 판에서 고쳐 새 판을 올립니다(지난 판은 그대로 받을 수 있음)</span>`
+      : (pc => `<span class="mkst">수정 반영 중 <b>${pc}%</b><span class="mkbar" aria-hidden="true"><i style="width:${pc}%"></i></span></span>`)(mkPct(st) ?? 10); }
   const eta = preqEta(no);
   const etaT = eta ? (eta.late ? ' · 곧 완료(마무리 중)' : ` · <b>${eta.upper ? '늦어도 ' : '예상 완료 '}${esc(eta.t)}쯤</b>${eta.upper ? ' 완료' : ''}`) : '';
   return !st ? '' : st.state === 'queued' ? `<span class="mkst">요청됨 ${esc(String(st.at||'').slice(5).replace('-', '/'))}${etaT} — ${PREQ_SRC === 'web' ? 'PC 제작 작업이 시작하면 정확한 완료 시각으로 바뀌고, 끝나면 여기서 내려받습니다' : '평일 9~18시 매시 7분 PC 작업이 차례로 만듭니다'}</span>` :
@@ -339,7 +352,7 @@ document.addEventListener('click', e => {
     if(ctl && !title) return;
     e.preventDefault(); it.classList.add('open'); if(k) CZ_OPEN.add(k); return;
   }
-  if(ctl) return;
+  if(ctl || e.target.closest('.rvbox')) return;   // 수정 요청 칸 안을 눌러도 줄을 접지 않는다(11/30)
   if(e.target.closest('.st, .nmeta, .org, .ph .top')){ it.classList.remove('open'); CZ_OPEN.delete(k); }
 });
 new MutationObserver(() => { if(CZ_OPEN.size) document.querySelectorAll(CZ_SEL).forEach(it => { if(!it.classList.contains('open') && CZ_OPEN.has(czKey(it))) it.classList.add('open'); }); })
@@ -347,7 +360,7 @@ new MutationObserver(() => { if(CZ_OPEN.size) document.querySelectorAll(CZ_SEL).
 const DLN = {proposal: '정성제안서', deck: '발표자료', summary: '제안요약서', review: '검토표', request: '주관사 요청 자료'};
 const DLV = n => /미표기/.test(n) ? '기업명 미표기' : /표기본/.test(n) ? '기업명 표기' : '';   // 블라인드 사업은 같은 종류가 두 판
 function preqDls(no){
-  const st = PREQ[no]; const busy = st && (st.state === 'queued' || st.state === 'working');
+  const st = PREQ[no]; const busy = st && (st.state === 'queued' || st.state === 'working') && !preqRevMode(st);   // 수정 반영 중에는 지난 판을 그대로 받는다(11/30)
   if(!preqUrl || !st || busy) return '';
   // 품질검수 미통과·중간본은 홈페이지에 올리지 않는다(사업기획팀장 11/16 — 세종 자율주행 최종본 수준부터). 판은 PC 결과 폴더에 있다
   // 예외(사업기획팀장 11/25 18:05 세종 «이렇게 마무리 … 홈페이지에서 PPT로 다운받을 수 있게, 그 사유 문구를 달고»): note에 «홈페이지 공개(사업기획팀장 …)»가 있으면 받기 단추와 함께 미달 사유를 보인다
@@ -377,10 +390,15 @@ function preqDls(no){
       preqSet = async (no, rec) => { await s.request(no, rec); last = ''; await pull(); };
       if(typeof s.cancel === 'function') preqStop = async no => { await s.cancel(no); last = ''; await pull(); };
       if(typeof s.firm === 'function') preqFirm = async (no, firm) => { await s.firm(no, firm); last = ''; await pull(); };
+      if(typeof s.rev === 'function'){   // 수정 요청(11/30)
+        preqRev = async (no, body, target) => { await s.rev(no, body, target); last = ''; await pull(); };
+        preqRevDel = async (no, id) => { await s.revDel(id); last = ''; await pull(); };
+        preqRevOk = () => typeof s.revOk !== 'function' || s.revOk();
+      }
       if(typeof s.url === 'function') preqUrl = s.url;
       await pull(); redraw();
       // 요청됨·만드는 중인 것이 있으면 30초, 아니면 90초마다 다시 읽는다
-      const tick = () => { const busy = Object.values(PREQ).some(r => r && (r.state === 'queued' || r.state === 'working'));
+      const tick = () => { const busy = Object.values(PREQ).some(r => r && (r.state === 'queued' || r.state === 'working' || (Array.isArray(r.revs) && r.revs.some(v => v && (v.state === 'queued' || v.state === 'working')))));
         setTimeout(() => { (document.visibilityState === 'visible' ? pull() : Promise.resolve()).catch(() => {}).then(tick); }, busy ? 30000 : 90000); };
       tick();
     } catch(e){}
@@ -394,8 +412,19 @@ function preqDls(no){
     preqSet = (no, rec) => db.collection('proposalReq').doc(no).set(Object.assign({}, rec, {no, state: 'queued', at: NOWK, by: preqUid || ''}));
     preqStop = no => db.collection('proposalReq').doc(no).update({state: 'error', msg: `레이더 페이지에서 취소(${kstNow()}) — 만들지 않음`});
     preqFirm = (no, firm) => db.collection('proposalReq').doc(no).update({firm});
+    // 수정 요청(11/30): 요청 대기열 문서의 revs 칸에 쌓는다. 완료·실패한 문서면 «수정 대기»(state queued + rev 표시)로 되돌려 제작 실행이 받게 한다
+    const nowFull = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+    preqRev = async (no, body, target) => { const cur = PREQ[no] || {};
+      const revs = (Array.isArray(cur.revs) ? cur.revs : []).concat([{id: 'p' + Date.now().toString(36), body, target, at: nowFull(), state: 'queued', by: preqUid || ''}]);
+      const up = {revs}; if(cur.state === 'done' || cur.state === 'error') Object.assign(up, {state: 'queued', rev: {from: cur.state, at: nowFull()}});
+      await db.collection('proposalReq').doc(no).update(up); };
+    preqRevDel = async (no, id) => { const cur = PREQ[no] || {}; const all = Array.isArray(cur.revs) ? cur.revs : [];
+      if(!all.some(v => v && String(v.id) === String(id) && v.state === 'queued')) throw new Error('이미 반영이 시작돼 철회할 수 없습니다');
+      const revs = all.filter(v => !(v && String(v.id) === String(id))), up = {revs};
+      if(cur.rev && cur.state === 'queued' && !revs.some(v => v && (v.state === 'queued' || v.state === 'working'))) Object.assign(up, {state: cur.rev.from === 'error' ? 'error' : 'done', rev: null});
+      await db.collection('proposalReq').doc(no).update(up); };
     db.collection('proposalReq').limit(200).onSnapshot(snap => {
-      PREQ = {}; snap.docs.forEach(d => { const v = d.data(); if(v && v.no && !preqCancel(v)) PREQ[v.no] = {id: d.id, ...v}; });
+      PREQ = {}; snap.docs.forEach(d => { const v = d.data(); if(v && v.no && !preqCancel(v)){ if(Array.isArray(v.revs)) v.revs = v.revs.map(r => Object.assign({}, r, {mine: !!r && (!r.by || r.by === preqUid)})); PREQ[v.no] = {id: d.id, ...v}; } });
       redraw();
     }, () => {});
     redraw();
@@ -1128,6 +1157,7 @@ function mkTag(no){
   const mid = mkFail(st) && (st.state === 'done' || st.state === 'error'), sc = mid ? mkScore(st) : null;
   const pc = st.state === 'working' ? mkPct(st) : mid ? (sc ? sc.pct : (isFinite(Number(st.progress)) && st.progress != null && st.progress !== '' ? Math.min(99, Math.round(Number(st.progress))) : null)) : null;
   const tip = sc ? ` title="${esc(`검수 미통과 — 기준점 ${sc.bar}점 대비 ${[sc.p != null ? `제안서 ${sc.p}점` : '', sc.d != null ? `발표 ${sc.d}점` : ''].filter(Boolean).join('·')}`)}"` : '';
+  if(preqRevMode(st)) return `<span class="tag mk">제안서 ${st.state === 'queued' ? '수정 요청됨' : `수정 ${mkPct(st) ?? 10}%`}</span>`;
   return `<span class="tag mk${cls}"${tip}>제안서 ${pc != null ? `제작 ${pc}%` : mid ? '고도화 중(검수 미통과)' : MK_LBL[st.state]}</span>`;
 }
 function mineFind(no){
@@ -1164,6 +1194,23 @@ function mineStage0(r, f){
   }
   return {live: itemLive(x), tab: 'plan', when: `<span class="tag plan">발주계획</span><span><b>${esc(ym(x.planMonth))}</b> 발주 예정</span>`, key: '8' + String(x.planMonth || '')};
 }
+function revBox(no){
+  const st = PREQ[no]; if(!st) return '';
+  const revs = (Array.isArray(st.revs) ? st.revs : []).filter(v => v && v.body).slice(-12);
+  const can = PREQ_ON && !!preqRev && preqRevOk() && !st.cancel;
+  if(!revs.length && !can) return '';
+  const wait = revs.filter(v => v.state === 'queued' || v.state === 'working').length, f = REVF[no] || {};
+  const li = v => { const [lb, c] = REV_S[v.state] || ['접수', ''];
+    return `<li><div class="rvh"><span class="tag${c}">${lb}</span><span class="nmeta">${esc(String(v.at || '').slice(5, 16).replace('-', '/'))} · ${esc(REV_T[v.target] || REV_T.both)}${v.doneAt ? ` · ${v.state === 'rejected' ? '확인' : '반영'} ${esc(String(v.doneAt).slice(5, 16).replace('-', '/'))}` : ''}</span>${v.mine && v.state === 'queued' && preqRevDel ? ` <button type="button" class="linkish" data-revdel="${esc(no)}" data-revid="${esc(v.id)}">요청 철회</button>` : ''}</div>
+      <div class="rvb">${esc(v.body)}</div>${v.note ? `<div class="nmeta rvn">${v.state === 'rejected' ? '사유 · ' : '반영 · '}${esc(v.note)}</div>` : ''}</li>`; };
+  const form = can ? `<div class="rvform"><textarea data-revtxt="${esc(no)}" maxlength="2000" rows="3" placeholder="예) 발표 5장 제목을 「24시간 무중단 관제」로 바꾸고, 정성제안서 Ⅱ-3 일정표에 시험운영 2주를 넣어 주세요">${esc(f.body || '')}</textarea>
+      <div class="rvact"><label>대상 <select data-revtgt="${esc(no)}">${Object.entries(REV_T).map(([k, l]) => `<option value="${k}"${(f.target || 'both') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button type="button" class="btn mk" data-revgo="${esc(no)}">수정 요청 보내기</button>
+      <span class="nmeta">쪽·장 번호나 제목과 바꿀 내용을 구체적으로 적어 주세요. 다음 제작 실행이 지난 판에서 고쳐 새 판을 올립니다(사실·실적·인원 수치는 근거가 있는 것만 반영).</span></div></div>`
+    : (PREQ_ON && !preqRevOk() ? `<p class="nmeta">수정 요청 칸은 회원 서버 설정(supabase/proposal_rev.sql) 뒤에 열립니다.</p>` : '');
+  return `<details class="rvbox" data-revbox="${esc(no)}"${REVOPEN.has(no) || wait ? ' open' : ''}><summary>수정 요청${revs.length ? ` <em>${revs.length}</em>` : ''}${wait ? ` <span class="tag pre">반영 대기 ${wait}건</span>` : ''}</summary>
+    ${revs.length ? `<ul class="rvl">${revs.map(li).join('')}</ul>` : ''}${form}</details>`;
+}
 function renderMine(){
   const el = $('#mypanel'); if(!el) return;
   el.hidden = false;
@@ -1188,12 +1235,12 @@ function renderMine(){
       <span class="nmeta">${esc(org)}${budget ? ` · <b class="num">${esc(budget)}</b>` : ''} · 공고번호 ${esc(r.no)}${f.follow ? ` → 본공고 ${esc(x.no)}` : ''}${r.at ? ` · 요청 ${esc(String(r.at).slice(5, 16).replace('-', '/'))}` : ''}</span>
       ${st.state === 'queued' || st.state === 'working' ? `<div>${preqStTxt(r.no)}</div>` : ''}
       <span class="nmeta mkfirm">제안사 · ${firmTxt(firmOf(st))}${preqBusy(st) && !st.cancel && PREQ_ON && preqFirm ? ` <button type="button" class="linkish" data-mkfirm="${esc(r.no)}">제안사명 고치기</button>` : ''}</span>
-      ${preqBusy(st) && !st.cancel && PREQ_ON && preqStop ? `<div class="myact"><button type="button" class="btn mkx" data-mkcancel="${esc(r.no)}">만들기 취소</button></div>` : ''}
+      ${preqBusy(st) && !st.cancel && !preqRevMode(st) && PREQ_ON && preqStop ? `<div class="myact"><button type="button" class="btn mkx" data-mkcancel="${esc(r.no)}">만들기 취소</button></div>` : ''}
       ${MKF[r.no] && MKF[r.no].mode === 'edit' ? mkForm(r.no) : ''}
       ${st.state === 'error' ? `<span class="nmeta">${esc(st.msg || '')}</span>` : ''}
       ${ver ? `<span class="myver">${ver}</span>` : ''}${st.note ? `<span class="nmeta">${esc(st.note)}</span>` : ''}
       ${st.outDir ? `<span class="mydir" title="${esc(st.outDir)}">PC 결과 폴더 · ${esc(folder(st.outDir))}</span>` : ''}
-      ${preqDls(r.no)}${go ? `<div class="myact">${go}</div>` : ''}</div></li>`;
+      ${preqDls(r.no)}${revBox(r.no)}${go ? `<div class="myact">${go}</div>` : ''}</div></li>`;
   };
   const left = v => { const d = Math.ceil((v.g.end + keep - now) / 864e5); return `<span class="nmeta">공고 마감 — ${d <= 1 ? '내일' : d + '일 뒤'} 이 목록에서 빠집니다</span>`; };
   const GL = [['working', '작업 진행 중', '지금 만들고 있는 사업 — 완성률과 만들기 취소·제안사명 고치기'], ['queued', '작업 대기', '요청 순서대로 차례를 기다리는 사업(실패한 요청 포함)'], ['done', '작업 완료', '완성된 사업 — 최신본 받기'], ['closed', '공고 마감', '공고가 끝난 사업 — 마감 뒤 ' + MINE_KEEP + '일 동안만 보입니다']];
@@ -1203,7 +1250,27 @@ function renderMine(){
     <p class="muted">「나라장터 사업」·「기타 공공사업」 탭에서 「제안서·발표자료 만들기」를 누른 사업을 모두 여기에 모았습니다. 작업 진행 중 → 작업 대기 → 작업 완료 → 공고 마감 순서로 보고, 공고가 끝난 사업은 마감 뒤 ${MINE_KEEP}일 동안만 둡니다(파일은 PC 결과 폴더에 그대로 있음).</p></div>
     <div class="mysum">${GL.map(([k, l]) => `<span>${l} <b class="num">${G[k].length}</b>건</span>`).join('')}</div>
     ${total ? GL.filter(([k]) => G[k].length).map(([k, l, d]) => `<div class="mygrp"><h3>${l} <em>${G[k].length}</em></h3><p class="nmeta">${esc(d)}</p><ul class="prl">${G[k].map(v => k === 'closed' ? li(v).replace('<div class="st">', '<div class="st">' + left(v)) : li(v)).join('')}</ul></div>`).join('') : '<p class="muted small">아직 「제안서·발표자료 만들기」를 누른 사업이 없습니다.</p>'}`;
+  if(REVFOCUS){ const t = el.querySelector(`[data-revtxt="${CSS.escape(REVFOCUS)}"]`); if(t){ const li2 = t.closest('.prl>li'); if(li2 && !li2.classList.contains('open')) li2.classList.add('open'); t.focus(); const n = t.value.length; try { t.setSelectionRange(n, n); } catch(e){} } }
 }
+// 수정 요청 칸(11/30): 글·대상은 다시 그려도 남게 REVF에 두고, 보내기·철회는 저장소에 쓴 뒤 다시 그린다
+document.addEventListener('input', e => { const t = e.target.closest('[data-revtxt]'); if(!t) return; const no = t.dataset.revtxt; (REVF[no] = REVF[no] || {}).body = t.value; });
+document.addEventListener('change', e => { const t = e.target.closest('[data-revtgt]'); if(!t) return; const no = t.dataset.revtgt; (REVF[no] = REVF[no] || {}).target = t.value; });
+document.addEventListener('focusin', e => { const t = e.target.closest('[data-revtxt]'); if(t) REVFOCUS = t.dataset.revtxt; });
+document.addEventListener('focusout', e => { const t = e.target.closest('[data-revtxt]'); if(t && REVFOCUS === t.dataset.revtxt) setTimeout(() => { if(!document.activeElement || !document.activeElement.closest('[data-revtxt]')) REVFOCUS = null; }, 0); });
+document.addEventListener('toggle', e => { const d = e.target; if(!d.matches || !d.matches('[data-revbox]')) return; if(d.open) REVOPEN.add(d.dataset.revbox); else REVOPEN.delete(d.dataset.revbox); }, true);
+document.addEventListener('click', async e => {
+  const g = e.target.closest('[data-revgo]');
+  if(g && preqRev){ e.preventDefault(); const no = g.dataset.revgo, f = REVF[no] || {}, body = String(f.body || '').trim();
+    if(body.length < 2){ const t = document.querySelector(`[data-revtxt="${CSS.escape(no)}"]`); if(t) t.focus(); return; }
+    g.disabled = true; const t0 = g.textContent; g.textContent = '보내는 중…';
+    try { await preqRev(no, body.slice(0, 2000), REV_T[f.target] ? f.target : 'both'); delete REVF[no]; REVFOCUS = null; REVOPEN.add(no); try { renderMine(); } catch(_){} }
+    catch(err){ g.disabled = false; g.textContent = t0; alert('수정 요청을 보내지 못했습니다 — ' + (err && err.message ? err.message : '잠시 뒤 다시 해 주세요')); }
+    return; }
+  const x = e.target.closest('[data-revdel]');
+  if(x && preqRevDel){ e.preventDefault(); if(!confirm('이 수정 요청을 철회할까요?')) return; x.disabled = true;
+    try { await preqRevDel(x.dataset.revdel, x.dataset.revid); try { renderMine(); } catch(_){} }
+    catch(err){ x.disabled = false; alert('철회하지 못했습니다 — ' + (err && err.message ? err.message : '잠시 뒤 다시 해 주세요')); } }
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-mygo]'); if(!b) return; e.preventDefault();
   const exT = /^ex-/.test(b.dataset.mytab);   // 한국도로공사 사업은 「기타 공공사업」 탭의 한국도로공사 칸에서 찾는다
