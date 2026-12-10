@@ -1546,10 +1546,12 @@ function renderInsights(){
     ${pubNums.length ? `<div class="inums" aria-label="정부 정책·나라장터 숫자">${pubNums.map(n => `<div class="nk-${n.k}"><em class="nk">${NK[n.k]}</em><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : ''}
     <details class="insev"><summary>${i.sec === 'market' ? '시장 근거' : '정책 근거'} 읽기</summary><p>${hl(i.body)}</p></details>`}
     <div class="w1box act"><span class="w1h">웨이즈원 시사점·실행 액션</span>
+      ${a.so ? `<p class="so"><span class="kl">시사점</span>${hl(a.so)}</p>` : ''}
       ${a.edge ? `<p class="edge"><span class="kl">우리 강점</span>${hl(a.edge)}</p>` : ''}
       ${ownNums.length ? `<div class="ownh"><span class="kl">근거가 되는 웨이즈원 실적</span><button type="button" class="linkish" data-tabgo="track">수행 실적에서 보기 →</button></div><div class="inums own" aria-label="웨이즈원 실적">${ownNums.map(n => `<div><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : ''}
       <ol class="acts">${[...(a.actions||[])].sort((p, q) => actKey(p.due).localeCompare(actKey(q.due))).map(x => { const d = actDue(x.due);
-        return `<li><span class="ad${x.done ? ' done' : d.past ? ' past' : ''}">${esc(d.txt)}${x.done ? '<span class="tag ok">완료</span>' : d.dd}</span><div class="ab"><b>${hl(x.do)}</b><span class="nmeta">${esc(x.who || '')}${x.out ? ' · ' + esc(x.out) : ''}</span></div></li>`; }).join('')}</ol>
+        const rf = x.ref ? (OPP[x.ref] ? `<button type="button" class="linkish ar" data-opp="${esc(x.ref)}">사업 보기 →</button>` : (PG.items || []).some(v => v.id === x.ref) ? `<button type="button" class="linkish ar" data-tabgo="rnd">연구개발·기업지원에서 보기 →</button>` : '') : '';
+        return `<li><span class="ad${x.done ? ' done' : d.past ? ' past' : ''}">${esc(d.txt)}${x.done ? '<span class="tag ok">완료</span>' : d.dd}</span><div class="ab"><b>${hl(x.do)}</b><span class="nmeta"><span class="aw">담당</span> ${esc(x.who || '')}${x.out ? ` · <span class="aw">결과물</span> ${esc(x.out)}` : ''}</span>${x.why ? `<span class="nmeta awy"><span class="aw">왜</span> ${hl(x.why)}</span>` : ''}${rf}</div></li>`; }).join('')}</ol>
       <dl class="agr">${a.goal ? `<dt>목표</dt><dd>${hl(a.goal)}</dd>` : ''}${a.risk ? `<dt>리스크</dt><dd class="r">${hl(a.risk)}</dd>` : ''}${a.watch ? `<dt>판단 시점</dt><dd class="r">${esc(a.watch)}</dd>` : ''}</dl>
       ${i.products?.length?`<div class="pchips">${i.products.map(x=>`<span class="pc">${esc(x)}</span>`).join('')}</div>`:''}</div>`; };
   const card = i=>{

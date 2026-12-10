@@ -1148,6 +1148,8 @@ details.gvall[open]>summary{margin-bottom:8px}
 details.insev p{font-size:.92rem!important}
 .w1box.act{gap:12px}
 .w1box .edge{font-size:.9rem;line-height:1.65;color:var(--ink2)}
+.w1box .so{font-size:.95rem;line-height:1.68;color:var(--ink);font-weight:600}.w1box .so .kl{margin-right:6px;color:var(--mark-ink)}
+ol.acts .ab{display:grid;gap:3px;min-width:0}ol.acts .aw{font-size:.72rem;font-weight:700;color:var(--ink3)}ol.acts .awy{color:var(--ink2)}ol.acts .ar{justify-self:start;font-size:.8rem;color:var(--mark-ink)}
 .w1box .edge .kl{margin-right:6px;color:var(--mark-ink)}
 ol.acts{list-style:none;margin:0;padding:0;display:grid;gap:0;counter-reset:a}
 ol.acts li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:2px 12px;padding:9px 0;border-top:1px dashed color-mix(in srgb,var(--mark) 22%,var(--line))}
