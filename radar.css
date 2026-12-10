@@ -467,6 +467,8 @@ b.clv.l3{background:color-mix(in srgb,var(--mark) 16%,var(--surface));color:var(
 .mkform label.mkchk{flex:1 1 100%;font-weight:600}
 .mkform .mkchk input{flex:0 0 auto;width:auto;margin:0;padding:0;accent-color:var(--accent,#2563eb)}
 .mkform .mkfact{display:flex;gap:6px;flex-wrap:wrap}
+.prg .rfpl{display:grid;gap:6px;margin-top:4px}.prg ol.rfpli{margin:6px 0 4px;padding-left:20px;display:grid;gap:10px;font-size:.88rem}.prg ol.rfpli li{display:grid;gap:3px}.prg ol.rfpli .rh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.prg ol.rfpli p{margin:0;color:var(--ink2)}.prg ol.rfpli .btn{justify-self:start;margin-top:2px}.prg .rfprow{margin-top:4px}
+.mkform label.mkrr{flex:1 1 100%;align-items:flex-start}.mkform textarea{flex:1;min-width:0;min-height:58px;padding:6px 9px;border:1px solid var(--line2);border-radius:6px;font:inherit;font-weight:400;font-size:.88rem;line-height:1.5;background:var(--paper);color:var(--ink);resize:vertical}
 .mkform .nmeta{flex-basis:100%}
 .mkdl{margin-top:2px}
 .mkdl .dbtn{cursor:pointer;font:inherit;font-size:.84rem}
@@ -1101,6 +1103,47 @@ ol.gvf>li,ol.gvr>li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8p
 .gvf .fc.rec{color:var(--warn);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 45%,transparent)}
 .gvr .rby{display:block;margin-top:2px;font-family:var(--f-mono);font-size:.72rem;font-weight:600;color:var(--mark-ink)}
 .gvo ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:.86rem;line-height:1.6;color:var(--ink2)}
+/* 정책 흐름 카드 가독성(12/10) */
+.gvc{display:grid;gap:10px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--mark) 7%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mark) 22%,var(--line))}
+.gvc .gvl{font-size:.74rem;font-weight:800;letter-spacing:.04em;color:var(--mark-ink)}
+.ins .gvc .verdict{border-left:0;padding-left:0;margin:0}
+.gvflow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:.78rem;color:var(--ink2)}
+.gvflow span{padding:2px 9px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2)}
+.gvflow span b{font-family:var(--f-mono);color:var(--ink)}
+.gvflow span.q{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn)}
+.gvflow span.a{background:var(--mark);color:#fff;box-shadow:none}.gvflow span.a b{color:#fff}
+.gvflow i{font-style:normal;color:var(--ink3)}
+ol.gvr2{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+ol.gvr2>li{display:grid;gap:7px;padding:10px 12px;border-radius:10px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
+ol.gvr2 .rh{display:grid;grid-template-columns:26px minmax(0,1fr);gap:9px;align-items:start}
+ol.gvr2 .rid{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--mark);color:#fff;font-family:var(--f-mono);font-size:.8rem;font-weight:700}
+ol.gvr2 .rt{font-size:.93rem;line-height:1.62;font-weight:600;color:var(--ink)}
+details.rfd{margin-left:35px}
+details.rfd>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:.78rem;color:var(--ink2)}
+details.rfd>summary::-webkit-details-marker{display:none}
+details.rfd>summary .rfl{font-weight:700}
+details.rfd>summary .fk{font-size:.7rem;font-weight:700;padding:0 7px;border-radius:999px;background:var(--sunk);color:var(--ink2)}
+details.rfd>summary .fk.market{background:color-mix(in srgb,var(--ok) 13%,var(--surface));color:var(--ok)}
+details.rfd>summary .fk.w1{background:var(--mark-soft);color:var(--mark-ink)}
+details.rfd>summary .rfo{color:var(--ink3);text-decoration:underline;text-underline-offset:3px}
+details.rfd[open]>summary .rfo{display:none}
+details.rfd[open]>summary{margin-bottom:6px}
+ul.rf{list-style:none;margin:0;padding:0 0 0 10px;display:grid;gap:7px;border-left:2px solid var(--line2)}
+ul.rf>li{display:grid;gap:2px;font-size:.84rem;line-height:1.58;color:var(--ink2)}
+ul.rf .fk{justify-self:start;font-size:.7rem;font-weight:700;padding:0 7px;border-radius:999px;background:var(--sunk);color:var(--ink2)}
+ul.rf li.market .fk{background:color-mix(in srgb,var(--ok) 13%,var(--surface));color:var(--ok)}
+ul.rf li.w1 .fk{background:var(--mark-soft);color:var(--mark-ink)}
+ul.rf .rfs{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:.72rem;color:var(--ink3)}
+ul.rf .rfs a{color:var(--ink3)}
+ul.rf .fc{padding:0 6px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line2)}
+.gvo{box-shadow:inset 3px 0 0 var(--warn)}
+.gvo li::marker{content:"? ";color:var(--warn);font-weight:700}
+details.gvall>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:.84rem;font-weight:600;color:var(--ink2)}
+details.gvall>summary::-webkit-details-marker{display:none}
+details.gvall>summary::before{content:"+";flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--line2);font-family:var(--f-mono);font-size:.85rem;color:var(--ink2);background:var(--surface)}
+details.gvall[open]>summary::before{content:"−"}
+details.gvall[open]>summary{margin-bottom:8px}
+@media (max-width:620px){details.rfd{margin-left:12px}ol.gvr2>li{padding:9px 10px}}
 @media (max-width:620px){.gvsec{padding:10px 11px}ol.gvf>li,ol.gvr>li{grid-template-columns:24px minmax(0,1fr);gap:7px}.gvf .ft,.gvr .rt{font-size:.88rem}}
 details.insev p{font-size:.92rem!important}
 .w1box.act{gap:12px}
@@ -1461,6 +1504,8 @@ details.tdtable tr.fcr td{color:var(--ink2)}
 /* 사업 기회 목록 접기(사업기획팀장 11/16 «제목과 주요사항만, 누르면 자세히»): 단계·마감·제목·기관·예산만 보이고, 누르면 지금처럼 모두 펼친다 */
 :is(#prepanel,#mypanel,#expanel) .prl>li:not(.open)>.bd>:nth-child(n+3):not(:has(.mkst)):not(.mkrow+.mkfirm){display:none}   /* 접힌 줄에도 「만들기」 줄 바로 아래 제안사명 줄은 보인다(11/17) */
 #rndlist article.prg:not(.open) :is(.use,.pchips,dl){display:none}
+.prg .plrow{margin-top:2px}.prg .mkform select{flex:1;min-width:0;padding:6px 9px;border:1px solid var(--line2);border-radius:6px;font:inherit;font-weight:400;background:var(--paper);color:var(--ink)}
+.plpanel .mkrow{display:flex;flex-wrap:wrap;gap:4px 10px}
 :is(#prepanel,#mypanel,#expanel) .prl>li:not(.open),#rndlist article.prg:not(.open){cursor:pointer}
 :is(#prepanel,#mypanel,#expanel) .prl>li:not(.open):hover,#rndlist article.prg:not(.open):hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:10px}
 :is(#prepanel,#mypanel,#expanel) .prl>li>.bd>.nmeta:not(.mkfirm)::after,#rndlist article.prg .org::after{content:'  ▾ 자세히';white-space:pre;color:var(--accent,var(--ink2));font-weight:600;font-size:.78rem;cursor:pointer}
