@@ -384,8 +384,31 @@ function preqDls(no){
   if(/미통과|중간본/.test(nt) && !pub) return `<div class="docs mkdl"><span class="nmeta">품질검수 통과 전이라 홈페이지에 올리지 않습니다 — 최종 초안 수준에 이르면 받기 단추가 생깁니다${st.outDir ? ' · 지금 판은 PC 결과 폴더에 있습니다' : ''}</span></div>`;
   const sc = pub ? mkScore(st) : null, why = pub ? ((nt.match(/미달 사유:\s*(.+)$/) || [])[1] || '').trim() : '';
   const head = pub ? `<span class="nmeta mkwhy">기준점 ${sc ? sc.bar : 90}점 미달 중간본${sc ? `(${[sc.p != null ? `제안서 ${sc.p}점` : '', sc.d != null ? `발표 ${sc.d}점` : ''].filter(Boolean).join('·')})` : ''} — 미달 사유: ${esc(why || '주관사 제공 자료 부재')}</span>` : '';
-  const btns = Array.isArray(st.dl) && st.dl.length ? st.dl.filter(f => f && f.path).map(f => { const v = DLV(String(f.name || '')); return `<button type="button" class="dbtn" data-dlp="${esc(f.path)}" data-dln="${esc(f.name || '')}" title="${esc(f.name || '')}">${esc(DLN[f.kind] || f.name || '파일')}${v ? ` · ${v}` : ''} 받기</button>`; }).join('') : '';
+  const btns = dlGrid(Array.isArray(st.dl) ? st.dl.filter(Boolean) : []);
   return btns || head ? `<div class="docs mkdl">${head}${btns}</div>` : '';
+}
+/* 12/12 사업기획팀장 «어떤 사업은 정성제안서만 다운받을 수 있도록 되어 있어? … 정성/발표 표기본 다운, 정성/발표 미표기본 다운 이렇게 구분되고, 검토표도 다운받을 수 있게»:
+   받기 단추를 표로 — 줄은 기업명 표기본·미표기본, 칸은 정성제안서·발표자료(발표가 없으면 제안요약서), 칸마다 PPT·PDF. 빈칸은 «없음»으로 보여
+   빠진 파일이 눈에 띄게 한다(50MB 한도로 못 올린 파일은 그 사유). 입력 필요 표시본은 접어 두고, 검토표·요청 자료는 아래 줄 */
+function dlGrid(L){
+  if(!L.length) return '';
+  const fmtOf = f => (/\.pdf$/i.test(f.path || f.name || '') ? 'pdf' : /\.txt$/i.test(f.path || f.name || '') ? 'txt' : 'pptx');
+  const varOf = f => /미표기/.test(f.name || '') || /-blind/.test(f.path || '') ? 'blind' : /표기/.test(f.name || '') || /-named/.test(f.path || '') ? 'named' : '';
+  const markOf = f => /입력\s?필요/.test(f.name || '');
+  const btn = (f, lab) => f.path ? `<button type="button" class="dbtn" data-dlp="${esc(f.path)}" data-dln="${esc(f.name || '')}" title="${esc(f.name || '')}${f.slim ? ' — 홈페이지용으로 그림 해상도를 줄인 판(원본은 P 결과 폴더)' : ''}">${lab}${f.slim ? '<small>웹용</small>' : ''}</button>`
+    : `<span class="dbx" title="${esc(f.name || '')}">${lab} — ${f.skip === 'size' ? '50MB 넘어 못 올림(P 결과 폴더)' : '못 올림'}</span>`;
+  const DOCS = ['proposal', 'deck', 'summary'];
+  const grid = list => { const cols = DOCS.filter(k => list.some(f => f.kind === k)); if(!cols.includes('proposal')) cols.unshift('proposal'); if(!cols.includes('deck') && !cols.includes('summary')) cols.push('deck');
+    const vs = ['named', 'blind', ''].filter(v => list.some(f => varOf(f) === v)); if(!vs.length) return '';
+    const VL = {named: '기업명 표기본', blind: '기업명 미표기본', '': '최종본'};
+    return `<table class="dlg"><thead><tr><th></th>${cols.map(k => `<th>${DLN[k]}</th>`).join('')}</tr></thead><tbody>${vs.map(v => `<tr><th>${VL[v]}</th>${cols.map(k => { const F = list.filter(f => f.kind === k && varOf(f) === v).sort((a, b) => fmtOf(b).localeCompare(fmtOf(a)));
+      return `<td>${F.length ? F.map(f => btn(f, fmtOf(f) === 'pdf' ? 'PDF 받기' : 'PPT 받기')).join('') : '<span class="dbx none">없음</span>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`; };
+  const main = L.filter(f => DOCS.includes(f.kind) && !markOf(f)), mark = L.filter(f => DOCS.includes(f.kind) && markOf(f));
+  const ex = L.filter(f => !DOCS.includes(f.kind));
+  const exLab = f => f.kind === 'review' ? `검토표${/정성/.test(f.name || '') ? '(정성제안서)' : /발표/.test(f.name || '') ? '(발표자료)' : /요약/.test(f.name || '') ? '(제안요약서)' : ''} 받기` : `${DLN[f.kind] || '파일'} 받기`;
+  return `<div class="dlbox">${grid(main)}
+    ${mark.length ? `<details class="dlmark"><summary>입력 필요 표시본 ${mark.length}개 — 채울 곳을 색으로 표시한 판</summary>${grid(mark)}</details>` : ''}
+    ${ex.length ? `<div class="dlex">${ex.map(f => btn(f, exLab(f))).join('')}</div>` : '<div class="dlex"><span class="dbx none">검토표 — 아직 없음</span></div>'}</div>`;
 }
 (async () => {
   const RT = null; // 홈페이지: 키워드 분석·저장소 사본 전용
