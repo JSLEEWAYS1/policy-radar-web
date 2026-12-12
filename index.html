@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;650;750&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="radar.css?v=d3168f1e">
-<link rel="stylesheet" href="app.css?v=d3168f1e">
+<link rel="stylesheet" href="radar.css?v=48ee1ddc">
+<link rel="stylesheet" href="app.css?v=48ee1ddc">
 </head>
 <body>
 
@@ -131,13 +131,13 @@
 
 <nav class="tabs" aria-label="화면 이동">
   <!-- 중분류(위 줄)를 고르면 그 아래 하위 화면(아래 줄)이 보인다. 화면이 좁으면 ‹ › 단추로 옆으로 넘긴다 -->
-  <div class="trow"><div class="wrap tabrow grp" role="tablist" aria-label="분류">
+  <div class="trow"><div class="wrap gwrap"><div class="tabrow grp" role="tablist" aria-label="분류">
     <button type="button" class="gtab" role="tab" data-g="home">한눈에 보기</button>
     <button type="button" class="gtab" role="tab" data-g="biz" title="나라장터 사업 · 기타 공공사업 · 연구개발·기업지원 · 정보공개 · 웨이즈원 기회">사업 기회</button>
     <button type="button" class="gtab" role="tab" data-g="mkt" title="공공발주 트렌드 · 수행 실적 · 아이디어 검증">시장·실적</button>
     <button type="button" class="gtab" role="tab" data-g="pol" title="정책 카탈로그 · 정책 연계도 · 타임라인 · 최신 뉴스">정책·뉴스</button>
     <button type="button" class="gtab" role="tab" data-g="src">출처·방법</button>
-  </div><button type="button" class="tscroll l" aria-label="탭 왼쪽으로" hidden>‹</button><button type="button" class="tscroll r" aria-label="탭 오른쪽으로" hidden>›</button></div>
+  </div><button type="button" class="qbtn" id="qopen" aria-haspopup="dialog" aria-controls="qpanel" title="통합 검색 — / 키로도 열립니다"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="ql">검색</span><kbd>/</kbd></button></div><button type="button" class="tscroll l" aria-label="탭 왼쪽으로" hidden>‹</button><button type="button" class="tscroll r" aria-label="탭 오른쪽으로" hidden>›</button></div>
   <div class="subtabs"><div class="trow"><div class="wrap tabrow" role="tablist" aria-label="화면">
     <button class="tab" role="tab" data-tab="overview" id="t-overview">한눈에 보기</button>
     <button class="tab" role="tab" data-tab="g2b" id="t-g2b">나라장터 사업</button>
@@ -157,10 +157,31 @@
   </div><button type="button" class="tscroll l" aria-label="탭 왼쪽으로" hidden>‹</button><button type="button" class="tscroll r" aria-label="탭 오른쪽으로" hidden>›</button></div></div>
 </nav>
 
+<div class="qpanel" id="qpanel" hidden>
+  <div class="qback" data-qclose></div>
+  <div class="qbox" role="dialog" aria-modal="true" aria-label="통합 검색">
+    <div class="qhead"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="qin" type="search" placeholder="공고명·기관·공고번호·정책·키워드로 찾기" autocomplete="off" spellcheck="false" aria-label="검색어" aria-controls="qres" enterkeyhint="go">
+      <button type="button" class="qx" data-qclose aria-label="검색 닫기">닫기</button></div>
+    <div class="qres" id="qres" role="listbox" aria-label="검색 결과"></div>
+    <div class="qfoot"><span><kbd>↑</kbd><kbd>↓</kbd> 고르기</span><span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span><span class="qn" id="qn"></span></div>
+  </div>
+</div>
+
 <main><div class="wrap">
 
 <section class="view" id="v-overview" data-view="overview">
-  <div class="sec-head"><h2>지금 챙길 일</h2>
+  <div class="ovtop">
+    <div class="sincebar" id="sincebar" hidden></div>
+    <nav class="ovnav" aria-label="한눈에 보기 구역으로 이동">
+      <button type="button" data-ovgo="ov-board">지금 챙길 일</button>
+      <button type="button" data-ovgo="newfound">새로 생긴 것</button>
+      <button type="button" data-ovgo="ov-ins">정책 흐름</button>
+      <button type="button" data-ovgo="ov-mk">시장 흐름</button>
+      <button type="button" data-ovgo="ov-news">최근 발표</button>
+    </nav>
+  </div>
+  <div class="sec-head" id="ov-board"><h2>지금 챙길 일</h2>
     <p class="muted">마감이 가까운 순서입니다. 항목을 누르면 원문 공고가 열리고, 「전체 보기」를 누르면 해당 화면으로 이동합니다.</p></div>
   <div class="board" id="board"></div>
   <div class="panel newfound" id="newfound">
@@ -170,10 +191,10 @@
       <div class="nfcol"><h3>연구개발·기업지원 <span class="nmeta" id="nf-rn"></span></h3><div id="nf-rnd"></div></div>
     </div>
   </div>
-  <div class="sec-head"><h2>정책 흐름에서 읽히는 것</h2>
-    <p class="muted">카드마다 위에서 아래로 <b>① 결론</b> → <b>② 핵심 숫자</b> → <b>③ 판단과 그 근거 사실</b> → <b>④ 아직 확인되지 않은 것</b> → <b>⑤ 웨이즈원 실행 순서</b>로 읽습니다. 출처로 확인되지 않은 내용은 사실로 쓰지 않고 ④에 따로 두었고, 사실 전체(출처·확인 상태)는 카드 안에서 펼쳐 볼 수 있습니다.</p></div>
+  <div class="sec-head" id="ov-ins"><h2>정책 흐름에서 읽히는 것</h2>
+    <p class="muted">카드마다 <b>결론</b> → <b>핵심 숫자</b> → <b>웨이즈원 시사점·다음 할 일</b>을 먼저 보여 줍니다. 판단과 그 근거 사실, 아직 확인되지 않은 것, 실행 계획 전체는 카드 아래 <b>「자세히」</b>를 누르면 펼쳐집니다. 출처로 확인되지 않은 내용은 사실로 쓰지 않고 따로 두었습니다.</p></div>
   <div class="insights" id="insights"></div>
-  <div class="sec-head"><h2>나라장터 시장에서 읽히는 것</h2>
+  <div class="sec-head" id="ov-mk"><h2>나라장터 시장에서 읽히는 것</h2>
     <p class="muted">정책이 아니라 실제 발주·계약 기록에서 본 흐름입니다. 무엇이 발주되고 있는지(발주 동향)와 누가 가져가고 있는지(경쟁 구도)를 나눠 봅니다.</p></div>
   <div class="insights" id="mkins"></div>
   <div class="grid2">
@@ -182,7 +203,7 @@
         <p class="small muted">숫자를 누르면 해당 조건으로 카탈로그가 열립니다.</p></div>
       <div class="tablebox"><table class="heat" id="heat"></table></div>
     </div>
-    <div class="panel" style="display:grid;gap:8px">
+    <div class="panel" style="display:grid;gap:8px" id="ov-news">
       <div class="sec-head" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;max-width:none"><h3>최근 발표·변화</h3><button type="button" class="btn" data-tabgo="press">최신 뉴스 보기</button></div>
       <ul class="news" id="news"></ul>
     </div>
@@ -406,12 +427,13 @@
 </section>
 
 </div></main>
+<button type="button" class="totop" id="totop" aria-label="맨 위로" title="맨 위로" hidden>↑</button>
 <footer><div class="wrap" id="foot"></div></footer>
   </div>
 </div>
 
-<script src="config.js?v=d3168f1e"></script>
-<script src="radar.js?v=d3168f1e"></script>
-<script type="module" src="app.js?v=d3168f1e"></script>
+<script src="config.js?v=48ee1ddc"></script>
+<script src="radar.js?v=48ee1ddc"></script>
+<script type="module" src="app.js?v=48ee1ddc"></script>
 </body>
 </html>

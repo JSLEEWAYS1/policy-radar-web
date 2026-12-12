@@ -62,11 +62,31 @@ async function enter(user) {
   }
   if (me.status !== 'approved') return gate('rejected');
   sb.rpc('touch_last_seen').then(() => {}, () => {});
+  // 12/12 속도 개선: 레이더 데이터(약 3MB)는 바뀐 때만 받는다. 먼저 갱신 시각만 묻고, 이 브라우저에 같은 시각의 보관본이 있으면 그것으로 바로 연다.
+  // 보관본은 이 회원 것 하나만 두고(다른 회원이 로그인하면 덮어씀), 로그아웃하면 지운다.
+  msg('레이더 데이터를 확인하는 중…');
+  const {data: h, error: e1} = await sb.from('radar').select('updated_at').eq('id', 1).maybeSingle();
+  if (e1) return fail(e1);
+  if (!h) return fail(new Error('아직 레이더 데이터가 올라오지 않았습니다. 첫 자동 갱신이 끝난 뒤 다시 열어 주세요.'));
+  const c = await cacheGet();
+  if (c && c.uid === user.id && c.updated_at === h.updated_at && c.data) { msg(''); return openApp(c.data); }
+  msg(c && c.uid === user.id ? `새로 갱신된 레이더 데이터를 받는 중… (${fmt(h.updated_at)} 갱신분)` : '레이더 데이터를 받는 중… 처음 한 번은 몇 초 걸립니다.');
   const {data: r, error: e2} = await sb.from('radar').select('data, updated_at').eq('id', 1).maybeSingle();
   if (e2) return fail(e2);
   if (!r || !r.data) return fail(new Error('아직 레이더 데이터가 올라오지 않았습니다. 첫 자동 갱신이 끝난 뒤 다시 열어 주세요.'));
+  msg('');
+  cachePut({uid: user.id, updated_at: r.updated_at, data: r.data});
   openApp(r.data);
 }
+
+/* 레이더 데이터 보관(브라우저 IndexedDB). 보관이 막힌 브라우저(사생활 보호 창 등)에서는 조용히 건너뛰고 매번 받는다 */
+const CDB = 'w1radar-cache', CST = 'radar';
+let CDBH = null;
+function cdb() { if (CDBH) return Promise.resolve(CDBH); return new Promise((res, rej) => { try { const q = indexedDB.open(CDB, 1); q.onupgradeneeded = () => q.result.createObjectStore(CST); q.onsuccess = () => res(CDBH = q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(new Error('blocked')); } catch (e) { rej(e); } }); }
+async function cacheGet() { try { const db = await cdb(); return await new Promise(res => { const q = db.transaction(CST).objectStore(CST).get('cur'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+async function cachePut(v) { try { const db = await cdb(); await new Promise(res => { const t = db.transaction(CST, 'readwrite'); t.objectStore(CST).put(v, 'cur'); t.oncomplete = t.onerror = t.onabort = () => res(); }); } catch (e) {} }
+// 로그아웃: 보관본을 먼저 비우고(지우기가 늦어져도 남지 않게) 연결을 닫은 뒤 보관소째 지운다
+async function cacheClear() { await cachePut(null); try { if (CDBH) { CDBH.close(); CDBH = null; } await new Promise(res => { const q = indexedDB.deleteDatabase(CDB); q.onsuccess = q.onerror = q.onblocked = () => res(); }); } catch (e) {} }
 
 // 수행 실적 「직접 등록」 저장소: 회원 서버의 track_manual 표(승인된 회원만 읽고 쓴다 — supabase/track_manual.sql).
 // 표가 아직 없으면(관리자가 SQL을 실행하기 전) {ok:false, why:'setup'}을 돌려 화면이 안내만 보여 준다.
@@ -228,7 +248,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-out]')) { e.preventDefault(); signOut(); }
   if (e.target.closest('[data-reload]')) { e.preventDefault(); location.reload(); }
 });
-async function signOut() { try { await sb?.auth.signOut(); } catch (e) {} location.hash = ''; location.reload(); }
+async function signOut() { await cacheClear(); try { await sb?.auth.signOut(); } catch (e) {} location.hash = ''; location.reload(); }
 
 $('#f-login').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;

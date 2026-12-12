@@ -48,8 +48,18 @@ const dayNum = s => { const m = String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/); 
 const isNew = p => p.addedAt && (dayNum(CHK) - dayNum(p.addedAt)) <= 7;
 const newTag = p => isNew(p) ? '<span class="tag new">신규</span>' : '';
 const ageD = s => dayNum(NOWK.slice(0,10)) - dayNum(String(s).slice(0,10));
-const itemNew = x => (x.foundAt && ageD(x.foundAt) <= 7) ? '<span class="tag new">신규</span>' : '';
+const itemNew = x => isSince(x.foundAt) ? '<span class="tag new since">지난 방문 이후</span>' : isSince(x.stageAt) ? '<span class="tag new since">지난 방문 이후 단계 전환</span>' : (x.foundAt && ageD(x.foundAt) <= 7) ? '<span class="tag new">신규</span>' : '';
 const NOWK = new Date(Date.now() + 9*3600e3).toISOString().slice(0,16).replace('T',' ');
+/* 지난 방문 이후(12/12 사업기획팀장 «사용자 입장에서 UI/UX 고도화»): 이 브라우저에서 마지막으로 레이더를 연 시각을 기억해 그 뒤 새로 잡힌 공고를 알린다.
+   브라우저마다 따로 기억한다(공용 기록 아님). 30분 넘게 쉬었다가 다시 열면 새 방문으로 본다. 저장이 막힌 브라우저에서는 표시하지 않는다 */
+const VISIT = (() => { const now = Date.now(); let v = null;
+  try { v = JSON.parse(localStorage.getItem('w1radar.visit') || 'null'); } catch(e) { return {prev: null}; }
+  if(!v || typeof v.cur !== 'number') v = {prev: null, cur: now}; else if(now - v.cur > 30 * 60e3) v = {prev: v.cur, cur: now}; else v.cur = now;
+  try { localStorage.setItem('w1radar.visit', JSON.stringify(v)); } catch(e) {}
+  return v; })();
+const SINCEK = VISIT.prev ? new Date(VISIT.prev + 9*3600e3).toISOString().slice(0,16).replace('T',' ') : '';   // 지난 방문 시각(KST)
+const isSince = t => !!SINCEK && !!t && String(t).length > 10 && String(t) > SINCEK;   // 날짜만 있는 값은 시각을 몰라 «지난 방문 이후»로 보지 않는다
+const isSinceD = t => !!SINCEK && !!t && (String(t).length > 10 ? String(t) > SINCEK : String(t).slice(0, 10) > SINCEK.slice(0, 10));
 const dlk = s => !s ? '' : (String(s).length <= 10 ? s + ' 23:59' : String(s));
 /* 나라장터 3단계: 발주계획(stage 'plan') → 사전규격('pre') → 입찰공고(본공고). 판정 기준은 자동 갱신 스크립트와 같다. */
 const PRE_WAIT = 60, PLAN_WAIT = 90;
@@ -1453,6 +1463,8 @@ function syncTabs(t){
   $$('.tabs .gtab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.g === g)));
   $$('.tabs .tab').forEach(b => { b.hidden = grpOf(b.dataset.tab) !== g; });
   const sub = $('.tabs .subtabs'); if(sub) sub.hidden = TGRP[g].length < 2;
+  // 탭 줄 높이(하위 줄이 생기거나 없어짐)를 바로 반영한다 — 다른 탭의 줄로 바로 이동할 때 고정 머리 밑에 가리지 않게(12/12)
+  const nav0 = $('.tabs'); if(nav0 && nav0.offsetHeight) document.documentElement.style.setProperty('--navh', (nav0.offsetHeight + 8) + 'px');
   requestAnimationFrame(() => { tabArrows();
     $$('.tabs .tabrow').forEach(sc => { const a = sc.querySelector('[aria-selected="true"]'); if(!a) return;
       if(a.offsetLeft < sc.scrollLeft || a.offsetLeft + a.offsetWidth > sc.scrollLeft + sc.clientWidth) sc.scrollLeft = Math.max(0, a.offsetLeft - 44); }); });
@@ -1461,7 +1473,8 @@ function syncTabs(t){
 function tabArrows(){
   $$('.tabs .trow').forEach(r => { const sc = r.querySelector('.tabrow'), [l, rt] = r.querySelectorAll('.tscroll'); if(!sc || !l) return;
     const over = sc.scrollWidth > sc.clientWidth + 2;
-    l.hidden = !over || sc.scrollLeft < 4; rt.hidden = !over || sc.scrollLeft + sc.clientWidth > sc.scrollWidth - 4; });
+    l.hidden = !over || sc.scrollLeft < 4; rt.hidden = !over || sc.scrollLeft + sc.clientWidth > sc.scrollWidth - 4;
+    if(over){ const rr = r.getBoundingClientRect(), sr = sc.getBoundingClientRect(); l.style.left = Math.max(0, sr.left - rr.left) + 'px'; rt.style.right = Math.max(0, rr.right - sr.right) + 'px'; } });
   const nav = $('.tabs'); if(nav && nav.offsetHeight) document.documentElement.style.setProperty('--navh', (nav.offsetHeight + 8) + 'px');
 }
 $$('.tabs .gtab').forEach(b => b.addEventListener('click', () => show(LASTG[b.dataset.g] || TGRP[b.dataset.g][0])));
@@ -1521,14 +1534,16 @@ function renderInsights(){
   const GVC = {ok: '원문 대조', rec: '수집 당시 확인', own: '나라장터 계약 기록', live: '나라장터 공고', bmc: '웨이즈원 BMC'};
   /* 12/10 사업기획팀장 «정책흐름에서 읽히는 것 이부분이 글로만 보면 이해가 안되는데, 가독성을 조금 높여줘»:
      결론 상자 → 사실·판단·미확인·실행 개수 흐름 → 핵심 숫자 → 판단마다 그 근거 사실을 바로 아래에(번호 찾아 오르내리지 않게) → 미확인 → 사실 전체는 접어 둔다 */
+  /* 12/12 사업기획팀장 «사용자(홈페이지 방문 유저) 입장에서 UI/UX를 고도화»: 한눈에 보기가 PC 15,000px·휴대폰 38,800px로 길어
+     카드는 요약(결론·핵심 숫자 4개·시사점·다음 할 일 2건·추진 사업)만 먼저 보이고, 근거·판단·실행 계획 전체는 «자세히»로 펼친다(펼칠 때 그림) */
+  const numsHtml = (L, lab) => L.length ? `<div class="inums" aria-label="${lab}">${L.map(n => `<div class="nk-${n.k}"><em class="nk">${NK[n.k]}</em><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : '';
   const gvBlock = (G, i, pubNums) => { const ck = G.checked ? md(G.checked) : '', F = G.facts || [], R = G.reads || [], O = G.open || [], nA = ((i.act || {}).actions || []).length;
     const src = s => { if(!s) return ''; const t = [s.by, s.date].filter(Boolean).join(' · ');
       return s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(t)}</a>` : (/수행 실적/.test(s.by || '') ? `<button type="button" class="linkish" data-tabgo="track">${esc(t)}</button>` : esc(t)); };
     const chk = f => GVC[f.chk] ? `<span class="fc ${esc(f.chk || '')}">${esc(GVC[f.chk])}${f.chk === 'ok' && ck ? ' ' + esc(ck) : ''}</span>` : '';
     const kind = f => `<span class="fk ${esc(f.k || 'gov')}">${GVK[f.k] || GVK.gov}</span>`;
-    return `<div class="gvc"><span class="gvl">결론</span><p class="verdict">${hl(G.msg)}</p>
-      <div class="gvflow" aria-label="이 카드의 구성"><span>확인된 사실 <b>${F.length}</b></span><i aria-hidden="true">→</i><span>판단 <b>${R.length}</b></span>${O.length ? `<i aria-hidden="true">→</i><span class="q">미확인 <b>${O.length}</b></span>` : ''}${nA ? `<i aria-hidden="true">→</i><span class="a">웨이즈원 실행 <b>${nA}</b></span>` : ''}</div></div>
-    ${pubNums.length ? `<div class="inums" aria-label="핵심 숫자">${pubNums.map(n => `<div class="nk-${n.k}"><em class="nk">${NK[n.k]}</em><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : ''}
+    return `<div class="gvflow" aria-label="이 카드의 구성"><span>확인된 사실 <b>${F.length}</b></span><i aria-hidden="true">→</i><span>판단 <b>${R.length}</b></span>${O.length ? `<i aria-hidden="true">→</i><span class="q">미확인 <b>${O.length}</b></span>` : ''}${nA ? `<i aria-hidden="true">→</i><span class="a">웨이즈원 실행 <b>${nA}</b></span>` : ''}</div>
+    ${pubNums.length > 4 ? numsHtml(pubNums, '핵심 숫자 전체') : ''}
     <div class="gv">
       <div class="gvsec"><span class="gvh">그래서 이렇게 읽힙니다 <small>판단마다 받치는 사실을 바로 아래에 붙였습니다</small></span>
         <ol class="gvr2">${R.map((r, k) => `<li><div class="rh"><span class="rid">${k + 1}</span><div class="rt">${hl(r.t)}</div></div>
@@ -1539,32 +1554,49 @@ function renderInsights(){
         <ol class="gvf">${F.map((f, k) => `<li><span class="fid">F${k + 1}</span><div><div class="ft">${hl(f.t)}</div>
           <div class="fs">${kind(f)}${src(f.src)}${chk(f)}</div></div></li>`).join('')}</ol></details>` : ''}
     </div>`; };
+  const actRow = (x, OPP) => { const d = actDue(x.due);
+    const rf = x.ref ? (OPP[x.ref] ? `<button type="button" class="linkish ar" data-opp="${esc(x.ref)}">사업 보기 →</button>` : (PG.items || []).some(v => v.id === x.ref) ? `<button type="button" class="linkish ar" data-prg="${esc(x.ref)}">연구개발·기업지원에서 보기 →</button>` : '') : '';
+    return `<li><span class="ad${x.done ? ' done' : d.past ? ' past' : ''}">${esc(d.txt)}${x.done ? '<span class="tag ok">완료</span>' : d.dd}</span><div class="ab"><b>${hl(x.do)}</b><span class="nmeta"><span class="aw">담당</span> ${esc(x.who || '')}${x.out ? ` · <span class="aw">결과물</span> ${esc(x.out)}` : ''}</span>${x.why ? `<span class="nmeta awy"><span class="aw">왜</span> ${hl(x.why)}</span>` : ''}${rf}</div></li>`; };
+  // 요약: 결론·핵심 숫자(4개까지)·시사점·다음 할 일(기한이 남은 것 2건)
+  const actHead = (i, OPP) => { const a = i.act;
+    const NUMS = (a.nums || []).map(n => ({...n, k: nkind(n)}));
+    const pubNums = [...NUMS.filter(n => n.k === 'gov'), ...NUMS.filter(n => n.k === 'market')];
+    const next = [...(a.actions || [])].filter(x => !x.done && !actDue(x.due).past).sort((p, q) => actKey(p.due).localeCompare(actKey(q.due))).slice(0, 2);
+    return `<div class="gvc"><span class="gvl">결론</span><p class="verdict">${hl(i.gv ? i.gv.msg : a.verdict)}</p></div>
+    ${numsHtml(pubNums.slice(0, 4), '핵심 숫자')}
+    ${a.so || next.length ? `<div class="w1box act sum"><span class="w1h">웨이즈원 시사점·다음 할 일</span>
+      ${a.so ? `<p class="so"><span class="kl">시사점</span>${hl(a.so)}</p>` : ''}
+      ${next.length ? `<ol class="acts mini">${next.map(x => { const d = actDue(x.due); return `<li><span class="ad">${esc(d.txt)}${d.dd}</span><div class="ab"><b>${hl(x.do)}</b></div></li>`; }).join('')}</ol>` : ''}</div>` : ''}`; };
   const actBlock = i => { const a = i.act;
     const NUMS = (a.nums || []).map(n => ({...n, k: nkind(n)}));
     const pubNums = [...NUMS.filter(n => n.k === 'gov'), ...NUMS.filter(n => n.k === 'market')], ownNums = NUMS.filter(n => n.k === 'w1');
-    return `${i.gv ? gvBlock(i.gv, i, pubNums) : `<p class="verdict">${hl(a.verdict)}</p>
-    ${pubNums.length ? `<div class="inums" aria-label="정부 정책·나라장터 숫자">${pubNums.map(n => `<div class="nk-${n.k}"><em class="nk">${NK[n.k]}</em><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : ''}
+    return `${i.gv ? gvBlock(i.gv, i, pubNums) : `${pubNums.length > 4 ? numsHtml(pubNums, '정부 정책·나라장터 숫자 전체') : ''}
     <details class="insev"><summary>${i.sec === 'market' ? '시장 근거' : '정책 근거'} 읽기</summary><p>${hl(i.body)}</p></details>`}
-    <div class="w1box act"><span class="w1h">웨이즈원 시사점·실행 액션</span>
+    <div class="w1box act"><span class="w1h">웨이즈원 시사점·실행 계획 전체</span>
       ${a.so ? `<p class="so"><span class="kl">시사점</span>${hl(a.so)}</p>` : ''}
       ${a.edge ? `<p class="edge"><span class="kl">우리 강점</span>${hl(a.edge)}</p>` : ''}
       ${ownNums.length ? `<div class="ownh"><span class="kl">근거가 되는 웨이즈원 실적</span><button type="button" class="linkish" data-tabgo="track">수행 실적에서 보기 →</button></div><div class="inums own" aria-label="웨이즈원 실적">${ownNums.map(n => `<div><b>${esc(n.v)}</b><span>${esc(n.l)}</span></div>`).join('')}</div>` : ''}
-      <ol class="acts">${[...(a.actions||[])].sort((p, q) => actKey(p.due).localeCompare(actKey(q.due))).map(x => { const d = actDue(x.due);
-        const rf = x.ref ? (OPP[x.ref] ? `<button type="button" class="linkish ar" data-opp="${esc(x.ref)}">사업 보기 →</button>` : (PG.items || []).some(v => v.id === x.ref) ? `<button type="button" class="linkish ar" data-tabgo="rnd">연구개발·기업지원에서 보기 →</button>` : '') : '';
-        return `<li><span class="ad${x.done ? ' done' : d.past ? ' past' : ''}">${esc(d.txt)}${x.done ? '<span class="tag ok">완료</span>' : d.dd}</span><div class="ab"><b>${hl(x.do)}</b><span class="nmeta"><span class="aw">담당</span> ${esc(x.who || '')}${x.out ? ` · <span class="aw">결과물</span> ${esc(x.out)}` : ''}</span>${x.why ? `<span class="nmeta awy"><span class="aw">왜</span> ${hl(x.why)}</span>` : ''}${rf}</div></li>`; }).join('')}</ol>
+      <ol class="acts">${[...(a.actions||[])].sort((p, q) => actKey(p.due).localeCompare(actKey(q.due))).map(x => actRow(x, OPP)).join('')}</ol>
       <dl class="agr">${a.goal ? `<dt>목표</dt><dd>${hl(a.goal)}</dd>` : ''}${a.risk ? `<dt>리스크</dt><dd class="r">${hl(a.risk)}</dd>` : ''}${a.watch ? `<dt>판단 시점</dt><dd class="r">${esc(a.watch)}</dd>` : ''}</dl>
       ${i.products?.length?`<div class="pchips">${i.products.map(x=>`<span class="pc">${esc(x)}</span>`).join('')}</div>`:''}</div>`; };
   const card = i=>{
     const B = (i.biz||[]).map(id=>OPP[id]).filter(o=>o && !isDiscarded(o));
     const g = GC[i.group];
+    const BS = 3;   // 요약에는 추진 사업 3건까지, 나머지는 «자세히» 안에
+    const bizLi = o => `<li>${entryTag(o)}
+      ${o.entry?`<button type="button" class="linkish" data-opp="${esc(o.id)}">${esc(o.title)}</button>`:`<span style="font-weight:600">${esc(o.title)}</span>`}
+      ${bizWhen(o)?`<span class="when">${esc(bizWhen(o))}</span>`:''}</li>`;
+    const G0 = i.gv || {}, nA = ((i.act || {}).actions || []).length;
+    const cnt = i.act ? [((G0.facts || []).length) && `사실 ${(G0.facts || []).length}`, ((G0.reads || []).length) && `판단 ${(G0.reads || []).length}`, ((G0.open || []).length) && `미확인 ${(G0.open || []).length}`, nA && `실행 ${nA}`].filter(Boolean).join(' · ') : '';
     return `<article class="ins${i.sec==='market'?' mk':''}" id="ins-${(D.insights||[]).indexOf(D.insights.find(z => z.title === i.title))}">
     <span class="k">${g?`<span class="dot" style="--c:${g.c}"></span>`:''}${esc(i.tag)}</span><h3>${esc(i.title)}</h3>
-    ${i.act ? actBlock(i) : `<p>${hl(i.body)}</p>
+    ${i.act ? actHead(i, OPP) : `<p>${hl(i.body)}</p>
     <div class="w1box"><span class="w1h">웨이즈원 시사점</span><p>${hl(i.w1)}</p>
       ${i.products?.length?`<div class="pchips">${i.products.map(x=>`<span class="pc">${esc(x)}</span>`).join('')}</div>`:''}</div>`}
-    ${B.length?`<div class="bizsum"><span class="kl">추진할 사업 ${B.length}건</span><ul>${B.map(o=>`<li>${entryTag(o)}
-      ${o.entry?`<button type="button" class="linkish" data-opp="${esc(o.id)}">${esc(o.title)}</button>`:`<span style="font-weight:600">${esc(o.title)}</span>`}
-      ${bizWhen(o)?`<span class="when">${esc(bizWhen(o))}</span>`:''}</li>`).join('')}</ul></div>`:''}
+    ${B.length?`<div class="bizsum"><span class="kl">추진할 사업 ${B.length}건</span><ul>${B.slice(0, BS).map(bizLi).join('')}</ul>${B.length > BS ? `<span class="nmeta">외 ${B.length - BS}건은 «자세히»에</span>` : ''}</div>`:''}
+    ${i.act || B.length > BS ? `<details class="insfull"><summary><span class="ifl">자세히 — 근거·판단·실행 계획 전체</span>${cnt ? `<span class="ifc">${esc(cnt)}</span>` : ''}</summary>${lzBody(() => `
+      ${i.act ? actBlock(i) : ''}
+      ${B.length > BS ? `<div class="bizsum"><span class="kl">추진할 사업 나머지 ${B.length - BS}건</span><ul>${B.slice(BS).map(bizLi).join('')}</ul></div>` : ''}`)}</details>` : ''}
     ${B.length||i.tech?.length?`<details class="insmore"><summary>사업별 협력 대상·나라장터 단계</summary>${lzBody(() => `
       ${i.tech?.length?`<div class="kv" style="margin-bottom:12px"><span class="kl">핵심 기술</span><div class="pchips">${i.tech.map(x=>`<span class="tc">${esc(x)}</span>`).join('')}</div></div>`:''}
       <div class="bizl">${B.map(o=>`<div class="biz">
@@ -1621,9 +1653,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-ins]
   el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
 
 /* 신규 발견 사업: 최근 7일 안에 자동 수집이 새로 찾은 나라장터 공고(foundAt)·단계가 바뀐 공고(stageAt)와 연구개발·기업지원 공고(addedAt) */
-const NEWD = 7;
+const NEWD0 = 7;
 function renderNewFound(){
   const box = document.getElementById('newfound'); if(!box) return;
+  // 지난 방문이 7일보다 오래됐으면 그 뒤 것까지 다 보이게 기간을 늘린다(최대 30일)
+  const NEWD = Math.min(30, Math.max(NEWD0, SINCEK ? ageD(SINCEK) : 0));
   const G = [];
   (D.opportunities||[]).filter(o => !isDiscarded(o)).forEach(o => items(o).forEach(x => {
     if(!itemLive(x) || (x.elig||{}).verdict === 'no') return;
@@ -1640,7 +1674,7 @@ function renderNewFound(){
     : (x.deadline ? `제출 마감 <b>${esc(md(x.deadline))}</b> <span class="dd ${ddN(x.deadline) <= 7 ? 'hot' : ''}">${ddTxt(x.deadline)}</span>` : '');
   const EV = {ok: '<span class="tag ok">참여 가능</span>', gap: '<span class="tag gap">보완 필요</span>', unknown: '<span class="tag">자격 확인 필요</span>'};
   const gRow = ({o, x, t, k}) => { const [c, l] = ST(x);
-    return `<li><div class="nft"><span class="tag ${c}">${l}</span><span class="nfw">${k === 'stage' ? '단계 전환 · ' : ''}${esc(when(t))} 발견</span></div>
+    return `<li${isSince(t) ? ' class="since"' : ''}><div class="nft"><span class="tag ${c}">${l}</span><span class="nfw">${k === 'stage' ? '단계 전환 · ' : ''}${esc(when(t))} 발견</span>${isSince(t) ? '<span class="tag new since">지난 방문 이후</span>' : ''}</div>
       <div class="nfb"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="nmeta">${esc(x.org || '')}${x.budget ? ` · <b class="num">${esc(x.budget)}</b>` : ''}${due(x) ? ' · ' + due(x) : ''}</span>
         <span class="nmeta">${EV[(x.elig||{}).verdict] || ''} <button type="button" class="linkish" data-opp="${esc(o.id)}">${esc(o.title)}</button></span></div></li>`; };
@@ -1648,7 +1682,7 @@ function renderNewFound(){
   const QV = {ok: '<span class="tag ok">신청 가능</span>', gap: '<span class="tag gap">보완 필요</span>', unknown: '<span class="tag">자격 확인 필요</span>'};
   const rRow = x => { const [c, l] = KIND[x.kind] || ['bizs', '공고'];
     const cl = x.close ? `마감 <b>${esc(md(x.close))}</b> <span class="dd ${ddN(x.close) <= 7 ? 'hot' : 'soon'}">${ddTxt(x.close)}</span>` : esc(x.closeNote || '상시 접수');
-    return `<li><div class="nft"><span class="tag ${c}">${l}</span><span class="nfw">${esc(when(x.addedAt))} 발견</span></div>
+    return `<li${isSinceD(x.addedAt) ? ' class="since"' : ''}><div class="nft"><span class="tag ${c}">${l}</span><span class="nfw">${esc(when(x.addedAt))} 발견</span>${isSinceD(x.addedAt) ? '<span class="tag new since">지난 방문 이후</span>' : ''}</div>
       <div class="nfb"><a href="${esc(x.url || (x.links||[])[0]?.url || '#')}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="nmeta">${esc(x.ministry || '')}${x.agency ? ' · ' + esc(x.agency) : ''} · ${cl}</span>
         <span class="nmeta">${x.fit === 'high' ? '<span class="tag hi">적합도 높음</span> ' : ''}${QV[(x.qual||{}).verdict] || ''} ${hl(String(x.support || '').slice(0, 70))}${String(x.support || '').length > 70 ? '…' : ''}</span></div></li>`; };
@@ -1661,6 +1695,109 @@ function renderNewFound(){
   document.getElementById('nf-g2b').innerHTML = list(GG, gRow, 6, `최근 ${NEWD}일 새로 찾은 나라장터 공고가 없습니다.`);
   document.getElementById('nf-rnd').innerHTML = list(R, rRow, 5, `최근 ${NEWD}일 새로 찾은 연구개발·기업지원 공고가 없습니다.`);
 }
+/* 지난 방문 이후 띠(한눈에 보기 맨 위): 지난 방문 뒤 새로 잡힌 나라장터·한국도로공사·연구개발·기업지원 공고와 새 뉴스 수 */
+function renderSince(){
+  const bar = document.getElementById('sincebar'); if(!bar) return;
+  if(!SINCEK){ bar.hidden = true; return; }
+  let nNew = 0, nSt = 0; const seen = new Set();
+  LIVE_OPPS.forEach(o => items(o).forEach(x => { if(!itemLive(x) || (x.elig||{}).verdict === 'no') return; const k = x.no || x.title; if(seen.has(k)) return; seen.add(k);
+    if(isSince(x.foundAt)) nNew++; else if(isSince(x.stageAt)) nSt++; }));
+  const nEx = exLive().filter(g => isSinceD(g.firstSeen) || isSince(g.infoAt)).length;
+  const nR = PRG.filter(x => isSinceD(x.addedAt)).length;
+  const nN = ((D.news||{}).items||[]).filter(x => isSince(x.addedAt)).length;
+  const P = [[nNew, '나라장터 새 공고'], [nSt, '단계 바뀐 공고'], [nEx, '한국도로공사'], [nR, '연구개발·기업지원'], [nN, '뉴스']].filter(([n]) => n);
+  const wd = ['일','월','화','수','목','금','토'][new Date(Date.UTC(+SINCEK.slice(0,4), +SINCEK.slice(5,7) - 1, +SINCEK.slice(8,10))).getUTCDay()];
+  const when = `${md(SINCEK)}(${wd}) ${SINCEK.slice(11, 16)}`;
+  bar.hidden = false; bar.classList.toggle('none', !P.length);
+  bar.innerHTML = P.length ? `<span class="sbl">지난 방문 <b>${esc(when)}</b> 이후</span><span class="sbn">${P.map(([n, l]) => `${l} <b>${n}</b>`).join('<i aria-hidden="true">·</i>')}</span><button type="button" class="btn" data-ovgo="newfound">새로 생긴 것 보기 ↓</button>`
+    : `<span class="sbl">지난 방문 <b>${esc(when)}</b> 이후 새로 잡힌 공고는 없습니다.</span>`;
+}
+// 한눈에 보기 구역 이동 칩
+document.addEventListener('click', e => { const b = e.target.closest('[data-ovgo]'); if(!b) return; e.preventDefault();
+  if(cur !== 'overview') show('overview', {keepScroll: true});
+  const el = document.getElementById(b.dataset.ovgo); if(!el) return;
+  el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
+// 연구개발·기업지원 공고로 바로 가기(실행 액션·통합 검색)
+function gotoPrg(id){
+  if(rndKind && !PRG.some(x => x.id === id && x.kind === rndKind)){ rndKind = ''; store('rndk', rndKind); }
+  show('rnd', {keepScroll: true}); try { renderPrograms(); } catch(e) {}
+  const el = document.getElementById('prg-' + id); if(!el) return;
+  el.classList.add('open'); el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-prg]'); if(!b) return; e.preventDefault(); gotoPrg(b.dataset.prg); });
+// 맨 위로 단추: 화면 3개쯤 내려가면 나타난다
+(() => { const b = document.getElementById('totop'); if(!b) return; let raf = 0;
+  const upd = () => { raf = 0; b.hidden = window.scrollY < Math.max(1200, window.innerHeight * 2); };
+  window.addEventListener('scroll', () => { if(!raf) raf = requestAnimationFrame(upd); }, {passive: true});
+  b.addEventListener('click', () => window.scrollTo({top: 0, behavior: 'smooth'})); })();
+/* 통합 검색(12/12 사업기획팀장 «사용자 입장에서 UI/UX 고도화»): 나라장터·한국도로공사·연구개발·기업지원·웨이즈원 기회·정책·뉴스를 한 번에 찾고,
+   결과를 누르면 그 탭의 해당 줄로 간다(원래 있던 이동 단추 data-mygo·data-prg·data-opp·data-goto를 그대로 쓴다). / 키나 Ctrl+K로 연다 */
+let QIDX = null, QSEL = -1;
+const qN = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+function qIndex(){
+  if(QIDX) return QIDX; const L = [];
+  const add = o => { o.h = qN([o.t, o.m, o.k].join(' ')); o.ht = qN(o.t); L.push(o); };
+  const STG = {plan: ['plan', '발주계획'], pre: ['pre', '사전규격'], bid: ['ok', '입찰공고']};
+  const due = (st, x) => st === 'bid' ? x.deadline : st === 'pre' && x.opinionDeadline && dlk(x.opinionDeadline) >= NOWK ? x.opinionDeadline : '';
+  const dueTxt = (st, x) => { const d = due(st, x); if(d) return `${st === 'pre' ? '의견 마감' : '마감'} ${md(d)} ${ddTxt(d)}`;
+    if(st === 'pre') return x.opinionDeadline ? `본공고 대기(의견 마감 ${md(x.opinionDeadline)})` : '본공고 대기';
+    return x.planMonth ? `${ym(x.planMonth)} 발주 예정` : ''; };
+  const seen = new Set();
+  LIVE_OPPS.forEach(o => items(o).forEach(x => { if(!itemLive(x) || (x.elig||{}).verdict === 'no') return; const k = x.no || x.title; if(seen.has(k)) return; seen.add(k);
+    const st = STG[x.stage] ? x.stage : 'bid';
+    add({g: 'g2b', tag: STG[st], t: x.title, m: [x.org, x.budget, dueTxt(st, x)].filter(Boolean).join(' · '), k: [x.no, x.preNo, x.planNo].join(' '),   // 공고 줄은 제목·기관·공고번호로만 찾는다(묶음 사업의 제품 이름까지 넣으면 관계없는 줄이 많이 걸림)
+      a: `data-mygo="${esc(x.no || '')}" data-mytab="${st}"`, s: due(st, x) ? dlk(due(st, x)) : '9'}); }));
+  exLive().forEach(g => { const x = exX(g) || {}, st = STG[g.stage] ? g.stage : 'bid';
+    add({g: 'ex', tag: STG[st], t: g.title, m: [g.dmst || '한국도로공사', (g.pre||{}).budget, dueTxt(st, Object.assign({}, x, {planMonth: (g.plan||{}).planMonth}))].filter(Boolean).join(' · '), k: ['한국도로공사', x.no, g.kw].join(' '),
+      a: `data-mygo="${esc(x.no || '')}" data-mytab="ex-${st}"`, s: due(st, x) ? dlk(due(st, x)) : '9'}); });
+  PRG.forEach(x => add({g: 'rnd', tag: x.kind === 'rnd' ? ['rnd', '연구개발'] : ['bizs', '기업지원'], t: x.title,
+    m: [x.ministry, x.agency, x.close ? `마감 ${md(x.close)} ${ddTxt(x.close)}` : (x.closeNote || '상시 접수')].filter(Boolean).join(' · '), k: [x.support, x.role, (x.products||[]).join(' ')].join(' '),
+    a: `data-prg="${esc(x.id)}"`, s: x.close ? dlk(x.close) : '9'}));
+  LIVE_OPPS.forEach(o => add({g: 'opp', tag: null, t: o.title, m: [effEntry(o), o.buyer].filter(Boolean).join(' · '), k: [(o.products||[]).join(' '), o.why].join(' '), a: `data-opp="${esc(o.id)}"`, s: '9'}));
+  P.forEach(x => add({g: 'pol', tag: null, t: x.name, m: [x.ministry, x.announced].filter(Boolean).join(' · '), k: [x.short, (x.sectors||[]).join(' '), x.vision].join(' '), a: `data-goto="${esc(x.id)}"`, s: '9'}));
+  ((D.news||{}).items||[]).forEach(x => add({g: 'news', tag: null, t: x.title, m: [x.publisher, x.date].filter(Boolean).join(' · '), k: [(x.kws||[]).join(' '), x.summary].join(' '), href: x.url, s: '9'}));
+  return QIDX = L;
+}
+const QG = [['g2b', '나라장터 사업'], ['ex', '한국도로공사'], ['rnd', '연구개발·기업지원'], ['opp', '웨이즈원 기회'], ['pol', '정책'], ['news', '최신 뉴스']];
+const QEX = ['자율주행', '정밀도로지도', '도로대장', '스마트시티', '공간정보 유지관리', '한국도로공사', 'LDM'];
+function qMark(t, toks){ let h = esc(t); toks.filter(k => k.length >= 2).forEach(k => { const re = new RegExp(esc(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); h = h.replace(re, m => `<mark>${m}</mark>`); }); return h; }
+function qRender(){
+  const box = $('#qres'), raw = $('#qin').value.trim(), toks = raw.split(/\s+/).filter(Boolean), nt = toks.map(qN);
+  QSEL = -1;
+  if(!nt.length){ $('#qn').textContent = '';
+    box.innerHTML = `<div class="qempty"><p>공고명·발주기관·공고번호(R26…)·정책 이름·제품 이름으로 찾습니다. 낱말 여러 개를 띄어 쓰면 모두 들어간 것만 보입니다.</p><div class="qex">${QEX.map(k => `<button type="button" data-qex="${esc(k)}">${esc(k)}</button>`).join('')}</div></div>`; return; }
+  const hit = qIndex().filter(o => nt.every(k => o.h.includes(k)));
+  const sc = o => nt.filter(k => o.ht.includes(k)).length;
+  let n = 0;
+  const html = QG.map(([g, gl]) => { const L = hit.filter(o => o.g === g).sort((a, b) => sc(b) - sc(a) || a.s.localeCompare(b.s)); if(!L.length) return '';
+    const MAX = 6; n += L.length;
+    return `<div class="qg"><div class="qgh">${gl} <b>${L.length}</b>${L.length > MAX ? `<span>앞의 ${MAX}건</span>` : ''}</div>${L.slice(0, MAX).map(o => { const inner = `<span class="qt">${o.tag ? `<span class="tag ${o.tag[0]}">${o.tag[1]}</span>` : ''}<span class="qtt">${qMark(o.t, toks)}</span>${o.href ? '<span class="qext" aria-hidden="true">↗</span>' : ''}</span>${o.m ? `<span class="qm">${esc(o.m)}</span>` : ''}`;
+      return o.href ? `<a class="qr" role="option" href="${esc(o.href)}" target="_blank" rel="noopener">${inner}</a>` : `<button type="button" class="qr" role="option" ${o.a}>${inner}</button>`; }).join('')}</div>`; }).join('');
+  $('#qn').textContent = n ? `${n}건` : '';
+  box.innerHTML = html || `<div class="qempty"><p>«${esc(raw)}»와 맞는 공고·정책이 없습니다. 낱말을 줄이거나 다른 말로 찾아 보세요.</p></div>`;
+}
+let QPREV = null;
+function qOpen(v){ const pn = $('#qpanel'); if(!pn) return; if(pn.hidden) QPREV = document.activeElement; pn.hidden = false; document.documentElement.classList.add('qlock');
+  const inp = $('#qin'); if(typeof v === 'string') inp.value = v; qRender(); requestAnimationFrame(() => { inp.focus(); inp.select(); }); }
+function qClose(){ const pn = $('#qpanel'); if(!pn || pn.hidden) return; pn.hidden = true; document.documentElement.classList.remove('qlock');
+  // 숨긴 검색 칸에 초점이 남으면 / 키가 다시 안 먹으므로 초점을 돌려준다
+  const inp = $('#qin'); if(inp) inp.blur(); const pv = QPREV; QPREV = null;
+  if(pv && pv !== document.body && pv.isConnected && typeof pv.focus === 'function' && !pn.contains(pv)) { try { pv.focus({preventScroll: true}); } catch(e) {} } }
+function qMove(d){ const L = $$('#qres .qr'); if(!L.length) return; QSEL = (QSEL + d + L.length) % L.length; L.forEach((r, i) => r.classList.toggle('on', i === QSEL)); L[QSEL].scrollIntoView({block: 'nearest'}); }
+(() => { const pn = $('#qpanel'), inp = $('#qin'), ob = $('#qopen'); if(!pn || !inp) return;
+  if(ob) ob.addEventListener('click', () => qOpen());
+  let tm = 0; inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(qRender, 90); });
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown'){ e.preventDefault(); qMove(1); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); qMove(-1); }
+    else if(e.key === 'Enter'){ e.preventDefault(); const L = $$('#qres .qr'); const r = L[QSEL >= 0 ? QSEL : 0]; if(r) r.click(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); qClose(); } });
+  // 결과를 누르면 창을 닫고, 클릭은 그대로 문서까지 올라가 원래 이동 단추 처리기가 그 탭·줄로 데려간다
+  pn.addEventListener('click', e => { const x = e.target.closest('[data-qex]'); if(x){ inp.value = x.dataset.qex; qRender(); inp.focus(); return; }
+    if(e.target.closest('[data-qclose]') || e.target.closest('.qr')) qClose(); });
+  document.addEventListener('keydown', e => { const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if(!pn.hidden && e.key === 'Escape'){ qClose(); return; }
+    if((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))){ e.preventDefault(); qOpen(); } }); })();
 /* 한눈에 보기 맨 위: 마감이 가까운 일 */
 function renderBoard(){
   const bids = [], pres = [];
@@ -1814,13 +1951,13 @@ function renderPrograms(){
   const list = PRG.filter(x => !rndKind || x.kind === rndKind).sort((a,b)=>(a.fit==='high'?0:1)-(b.fit==='high'?0:1) || ord(a).localeCompare(ord(b)));
   $('#rndseg').innerHTML = [['','전체'],['rnd','연구개발'],['biz','기업지원']].map(([k,l]) => `<button type="button" data-k="${k}" aria-pressed="${String(k===rndKind)}">${l} <span class="mono small">${k?PRG.filter(x=>x.kind===k).length:PRG.length}</span></button>`).join('');
   $$('#rndseg button').forEach(b => b.addEventListener('click', () => { rndKind = b.dataset.k; store('rndk', rndKind); renderPrograms(); }));
-  $('#rndcount').textContent = `${list.length}건 · 적합도 높은 것부터, 마감이 가까운 순`;
+  $('#rndcount').textContent = rndKind ? `${list.length}건 · 적합도 높은 것부터, 마감이 가까운 순` : `연구개발 ${list.filter(x => x.kind === 'rnd').length}건 · 기업지원 ${list.filter(x => x.kind === 'biz').length}건 · 구역마다 적합도 높은 것부터, 마감이 가까운 순`;
   const pp = $('#rndplan'); if(pp){ const h = planPanel(); pp.innerHTML = h; pp.hidden = !h; }
   const period = x => x.close ? `${x.open?esc(x.open)+' ~ ':''}${esc(x.close)}` : esc(x.closeNote || '상시');
   const state = x => { if(!x.close) return '<span class="tag ing">상시 접수</span>';
     if(x.open && dlk(x.open) > NOWK) return `<span class="tag">접수 예정 · ${esc(md(x.open))} 시작</span>`;
     return `<span class="tag ing">접수 중</span><span class="dd ${ddN(x.close)<=7?'hot':'soon'}">${ddTxt(x.close)}</span>`; };
-  $('#rndlist').innerHTML = list.length ? list.map(x => `<article class="prg">
+  const card = x => `<article class="prg" id="prg-${esc(x.id)}" data-pid="${esc(x.id)}">
     <div class="ph"><div class="top"><span class="tag ${x.kind==='rnd'?'rnd':'bizs'}">${KIND[x.kind]||''}</span>${x.fit==='high'?'<span class="tag hi">적합도 높음</span>':'<span class="tag">검토</span>'}${QV[x.qual?.verdict]||''}${x.role?'<span class="tag hi">컨소시엄 참여형</span>':''}${state(x)}${isNew(x)?'<span class="tag new">신규</span>':''}</div>
       <h3><a href="${esc(x.url || (x.links||[])[0]?.url || '#')}" target="_blank" rel="noopener">${esc(x.title)}</a></h3>
       <span class="org">${esc(x.ministry||'')}${x.agency?' · '+esc(x.agency):''}${x.evalm?(/발표/.test(x.evalm.mode+x.evalm.detail.replace(/발표 절차는 공고에 없음|공고문에 발표 절차는 없음/,''))?' · <b class="pt yes">발표평가 있음</b>':' · <b class="pt no">발표평가 없음</b>'):' · <b class="pt unk">발표 여부 확인 필요</b>'}</span>
@@ -1834,7 +1971,14 @@ function renderPrograms(){
       ${x.target?`<dt>신청 대상</dt><dd>${hl(x.target)}</dd>`:''}
       ${x.check?`<dt>확인할 점</dt><dd class="chk">${hl(x.check)}</dd>`:''}
       <dt>원문</dt><dd><div class="docs">${(x.links||[]).map(l=>`<a class="dbtn pg" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')}</div></dd></dl>
-    </article>`).join('') : '<p class="muted">조건에 맞는 공고가 없습니다.</p>';
+    </article>`;
+  /* 12/12 사업기획팀장 «연구개발, 기업지원 탭에서, 연구개발사업과 기업지원사업을 나눠서 표현해줘»: 연구개발(R&D)과 기업지원을 구역으로 나눈다.
+     위의 전체·연구개발·기업지원 단추는 구역을 고르는 단추가 된다 */
+  const SEC = [['rnd', '연구개발(R&amp;D) 사업', '정부 연구개발 과제·기술개발·실증 공모와 기술수요조사입니다. 과제 계획서(사업계획서)를 써서 경쟁합니다.'],
+               ['biz', '기업지원 사업', '판로·인증·금융·해외진출·참여기업 모집처럼 기업에 직접 주는 지원입니다. 대개 신청서와 자격 서류로 선정합니다.']];
+  $('#rndlist').innerHTML = SEC.filter(([k]) => !rndKind || rndKind === k).map(([k, h, d]) => { const L = list.filter(x => x.kind === k);
+    return `<section class="prgsec k-${k}" id="prgsec-${k}"><div class="prgh"><span class="tag ${k === 'rnd' ? 'rnd' : 'bizs'}">${k === 'rnd' ? '연구개발' : '기업지원'}</span><h3>${h} <b class="num">${L.length}</b>건</h3><p class="nmeta">${d}</p></div>
+      ${L.length ? `<div class="plist">${L.map(card).join('')}</div>` : `<p class="muted">지금 신청할 수 있는 ${k === 'rnd' ? '연구개발' : '기업지원'} 공고가 없습니다.</p>`}</section>`; }).join('');
   const OUT = (PG.excluded||[]);
   $('#rndout').innerHTML = OUT.length ? `<details class="panel discard"><summary>살펴봤지만 맞지 않아 뺀 공고 ${OUT.length}건</summary><ul>${OUT.map(x=>`<li><b>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`:esc(x.title)}</b> — ${esc(x.reason)}</li>`).join('')}</ul></details>` : '';
 }
@@ -1975,6 +2119,7 @@ function selectNode(id){
   const p = byId[id];
   const ups = (p.links||[]).filter(l=>byId[l.id]);
   const dn = (kids[id]||[]);
+  $('#ldetail').scrollTop = 0;   // 다른 정책을 고르면 요약을 맨 위부터 보여 준다
   $('#ldetail').innerHTML = `<div class="top" style="display:flex;flex-wrap:wrap;gap:6px">${grpTag(p)}${lvTag(p)}${fitTag(p.w1?.fit)}</div>
     <h3>${esc(p.name)}</h3><p class="small muted">${esc(p.ministry)}${p.period?' · '+esc(p.period):''}${p.announced?' · '+esc(p.announced):''}</p>
     <p class="small">${hl(p.vision)}</p>
@@ -2236,7 +2381,7 @@ function renderOpeninfo(){
   let tq; v.addEventListener('input', e => { if(e.target.id !== 'oiq') return; clearTimeout(tq); tq = setTimeout(() => { OF.q = e.target.value; renderOpeninfo(); }, 150); });
 })();
 lazy('openinfo', renderOpeninfo);
-lazy('overview', renderBoard); lazy('overview', renderInsights); lazy('overview', renderNewFound); lazy('overview', renderHeat); lazy('overview', renderNews);
+lazy('overview', renderSince); lazy('overview', renderBoard); lazy('overview', renderInsights); lazy('overview', renderNewFound); lazy('overview', renderHeat); lazy('overview', renderNews);
 lazy('g2b', renderPipe); lazy('pub', renderEx); lazy('mine', renderMine); lazy('rnd', renderPrograms); lazy('catalog', initCatalog); lazy('links', initLinks);
 lazy('timeline', renderTimeline); lazy('ways1', renderWays1); lazy('sources', renderSources);
 $('#foot').innerHTML = `${esc(D.meta.footer)}`;
