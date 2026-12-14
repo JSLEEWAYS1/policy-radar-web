@@ -1542,7 +1542,7 @@ details.insfull>:not(summary){margin-top:12px}
 details.insfull>div:first-of-type{margin-top:0}
 .w1box.act.sum ol.acts{margin-top:2px}
 .w1box.act.sum p.so{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.w1box.act.sum ol.acts.mini .ab b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
+.w1box.act.sum ol.acts.mini .ab b.num{display:inline}.w1box.act.sum ol.acts.mini .ab>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
 .w1box.act.sum ol.acts.mini>li{padding-top:8px;padding-bottom:8px}
 .bizsum>.nmeta{padding-left:2px}
 .newfound li.since{box-shadow:inset 3px 0 0 var(--mark);padding-left:10px;border-radius:2px}

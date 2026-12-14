@@ -1540,9 +1540,12 @@ function renderInsights(){
   const ALL = (D.insights||[]).map(i => ({...i, biz: [...(i.biz||[])]}));
   const INS = ALL.filter(i => i.sec !== 'market'), MKI = ALL.filter(i => i.sec === 'market');
   const covered = new Set(INS.flatMap(i => i.biz));
+  // 12/14 사업기획팀장 «선정된 카테고리마다 명확하게 구분»: 사업의 근거 정책들이 가장 많이 속한 분야의 카드에 먼저 붙인다(다른 분야 카드로 새지 않게)
+  const PGRP = Object.fromEntries((D.policies||[]).map(p => [p.id, p.group]));
+  const oppGrp = o => { const c = {}; (o.policies||[]).forEach(p => { const g = PGRP[p]; if(g) c[g] = (c[g] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; };
   (D.opportunities||[]).filter(o => !covered.has(o.id) && !isDiscarded(o) && items(o).some(itemLive)).forEach(o => {
-    let best = 0, score = -1;
-    INS.forEach((i, k) => { const s = (o.policies||[]).filter(p => (i.refs||[]).includes(p)).length * 2 + (o.products||[]).filter(p => (i.products||[]).some(q => p.includes(q) || q.includes(p))).length; if(s > score){ score = s; best = k; } });
+    let best = 0, score = -1; const og = oppGrp(o);
+    INS.forEach((i, k) => { const s = (og && i.group === og ? 10 : 0) + (o.policies||[]).filter(p => (i.refs||[]).includes(p)).length * 2 + (o.products||[]).filter(p => (i.products||[]).some(q => p.includes(q) || q.includes(p))).length; if(s > score){ score = s; best = k; } });
     if(INS[best]) INS[best].biz.push(o.id);
   });
   // 카드에는 판단·시사점·사업 목록(한 줄씩)만 보이고, 협력 기업·나라장터 단계는 접어 둔다
