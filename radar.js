@@ -245,11 +245,12 @@ const MKF = {};   // 열어 둔 제안사명 칸: 공고번호 → {mode: 'new'|
 const FIRM_KEY = 'w1.firm';
 const firmLast = () => { try { return JSON.parse(localStorage.getItem(FIRM_KEY) || 'null') || {}; } catch(e){ return {}; } };
 const firmSave = f => { try { localStorage.setItem(FIRM_KEY, JSON.stringify(f)); } catch(e){} };
-const firmParse = (lead, cons, light, rr) => Object.assign({lead: String(lead || '').trim().slice(0, 40), cons: String(cons || '').split(/[,，、;\n]/).map(v => v.trim().slice(0, 40)).filter(Boolean).slice(0, 5), light: !!light}, String(rr || '').trim() ? {rr: String(rr).trim().slice(0, 1000)} : {});
-const firmOk = f => f && typeof f === 'object' ? Object.assign({lead: typeof f.lead === 'string' ? f.lead : '', cons: Array.isArray(f.cons) ? f.cons.filter(v => typeof v === 'string') : [], light: f.light === true}, typeof f.rr === 'string' && f.rr.trim() ? {rr: f.rr} : {}) : null;
+// 핵심전략(12/14 사업기획팀장 «제안서 및 사업계획서 만들기에서 핵심전략을 작성하는 칸 … 작성이 되면 그 기준으로, 공란이면 학습된 내용을 기반으로 잘 도출»): firm.strategy(1500자)
+const firmParse = (lead, cons, light, rr, strategy) => Object.assign({lead: String(lead || '').trim().slice(0, 40), cons: String(cons || '').split(/[,，、;\n]/).map(v => v.trim().slice(0, 40)).filter(Boolean).slice(0, 5), light: !!light}, String(rr || '').trim() ? {rr: String(rr).trim().slice(0, 1000)} : {}, String(strategy || '').trim() ? {strategy: String(strategy).trim().slice(0, 1500)} : {});
+const firmOk = f => f && typeof f === 'object' ? Object.assign({lead: typeof f.lead === 'string' ? f.lead : '', cons: Array.isArray(f.cons) ? f.cons.filter(v => typeof v === 'string') : [], light: f.light === true}, typeof f.rr === 'string' && f.rr.trim() ? {rr: f.rr} : {}, typeof f.strategy === 'string' && f.strategy.trim() ? {strategy: f.strategy} : {}) : null;
 // 경량화 제안서(11/17 사업기획팀장 «토큰 사용량 70%(22:45 — 기존 50%에서 수정), 틀·내용 구성은 충분히, 전략·구조화 디테일은 조금 떨어져도 됨» → 22:32 «유찰방지보다 경량화에 중점, 주관사와 상관없이 경량화 버튼을 골라 만들 때만»): firm.light — 서버 요청의 firm에 없으면 제작 쪽 결과(result.light)를 따른다
 const firmOf = st => { if(!st) return null; const f = firmOk(st.firm) || {lead: '', cons: [], light: false}; if(!(st.firm && typeof st.firm.light === 'boolean')) f.light = st.light === true; return f; };
-const firmTxt = f => { f = firmOk(f); return `주관사 <b>${esc((f && f.lead) || '웨이즈원')}</b> · 컨소사 ${f && f.cons.length ? f.cons.map(v => `<b>${esc(v)}</b>`).join(', ') : '없음(단독)'}${f && f.light ? ' · <span class="tag">경량화</span>' : ''}${f && f.rr ? ` · <span class="tag" title="${esc(f.rr)}">R&amp;R 입력됨</span>` : ''}`; };
+const firmTxt = f => { f = firmOk(f); return `주관사 <b>${esc((f && f.lead) || '웨이즈원')}</b> · 컨소사 ${f && f.cons.length ? f.cons.map(v => `<b>${esc(v)}</b>`).join(', ') : '없음(단독)'}${f && f.light ? ' · <span class="tag">경량화</span>' : ''}${f && f.rr ? ` · <span class="tag" title="${esc(f.rr)}">R&amp;R 입력됨</span>` : ''}${f && f.strategy ? ` · <span class="tag" title="${esc(f.strategy)}">핵심전략 입력됨</span>` : ''}`; };
 const kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
 const preqBusy = st => !!st && (st.state === 'queued' || st.state === 'working');
 // 요청한 사업의 제안사명 줄(11/17 — 나라장터·기타 공공사업 탭에서도 «제안사명 고치기»): 요청됨·만드는 중이면 고치기 단추와 열어 둔 칸
@@ -272,9 +273,10 @@ function mkForm(no){
     <label>주관사 :<input type="text" data-mkf="lead" maxlength="40" value="${esc(f.lead)}" placeholder="비우면 웨이즈원" autocomplete="organization"></label>
     <label>컨소사 :<input type="text" data-mkf="cons" maxlength="200" value="${esc(f.cons)}" placeholder="없으면 비움 · 여러 곳은 쉼표로"></label>
     <label class="mkrr">R&amp;R :<textarea data-mkf="rr" maxlength="1000" rows="3" placeholder="회사별 역할을 한 줄씩(선택) — 예) 웨이즈원: 정밀도로지도·LDM 구축 / ○○: 현장 측량·MMS 운영 / △△: 관제 시스템 연계">${esc(f.rr || '')}</textarea></label>
+    <label class="mkrr">핵심전략 :<textarea data-mkf="strategy" maxlength="1500" rows="4" placeholder="비우면 공고·제안요청서와 학습된 자료(BMC 제품·수행 실적·P 프로젝트 실적·지난 제안서·주관사 조사)로 핵심전략을 도출해 씁니다 — 적으면 그 전략을 승부 주제·차별화·핵심 메시지의 기준으로 씁니다. 예) ① 실증 실적으로 구축 위험 최소화 ② 데이터 표준·연계로 확장성 ③ 운영 인력 상주로 품질 보장">${esc(f.strategy || '')}</textarea></label>
     <label class="mkchk"><input type="checkbox" data-mkf="light"${f.light ? ' checked' : ''}> 경량화 제안서 <span class="nmeta">— 사용량 70% · 목차·내용 구성은 충분히, 전략·구조화 디테일은 가볍게(주관사와 상관없이 고를 때만)</span></label>
     <span class="mkfact"><button type="button" class="btn mk" data-mkgo="${esc(no)}">${f.mode === 'new' ? (f.light ? '경량화로 만들기 요청' : '이 제안사로 만들기 요청') : '제안사명 저장'}</button><button type="button" class="btn" data-mkclose="${esc(no)}">닫기</button></span>
-    <span class="nmeta">기업명 표기본의 표지·제안사 소개·수행조직에 들어갑니다(블라인드본에는 넣지 않음). 주관사를 비우면 웨이즈원, 컨소사를 비우면 단독입니다. 주관사가 웨이즈원이 아니면(정규·경량화 모두) 웨이즈원 특장점·기술은 쓰지 않고, 입력한 주관사 이름으로 인터넷에서 그 회사의 기술·특장점을 찾아 제안요청서 요구사항에 맞게 넣습니다. R&amp;R을 적으면 수행조직·역할 분담·과업별 담당을 그대로 따르고, 각 사 강점이 결합한 시너지로 최고의 사업수행역량을 보여 주는 장표를 넣습니다.${f.mode === 'draft' ? ' 아직 요청 전이라 이 브라우저에 두었다가 「만들기」를 누를 때 씁니다.' : ''}</span></div>`;
+    <span class="nmeta">기업명 표기본의 표지·제안사 소개·수행조직에 들어갑니다(블라인드본에는 넣지 않음). 주관사를 비우면 웨이즈원, 컨소사를 비우면 단독입니다. 주관사가 웨이즈원이 아니면(정규·경량화 모두) 웨이즈원 특장점·기술은 쓰지 않고, 입력한 주관사 이름으로 인터넷에서 그 회사의 기술·특장점을 찾아 제안요청서 요구사항에 맞게 넣습니다. R&amp;R을 적으면 수행조직·역할 분담·과업별 담당을 그대로 따르고, 각 사 강점이 결합한 시너지로 최고의 사업수행역량을 보여 주는 장표를 넣습니다. 핵심전략을 적으면 그 전략을 기준으로 승부 주제·차별화·핵심 메시지를 짜고, 비우면 학습된 자료로 핵심전략을 도출합니다.${f.mode === 'draft' ? ' 아직 요청 전이라 이 브라우저에 두었다가 「만들기」를 누를 때 씁니다.' : ''}</span></div>`;
 }
 // 제안서 제작 예상 완료 시각: 최근 완료 소요시간(중앙값, 없으면 60분 — 11/04부터 지난 제안서 쪽 재사용·고성능 AI 집필로 한 건에 45~90분)과 대기 순서·다음 PC 실행 시각(평일 9~18시 매시 7분)으로 어림한다
 const KSTms = s => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s || '')); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], m[4] - 9, +m[5]) : NaN; };
@@ -490,7 +492,7 @@ document.addEventListener('click', async e => {
   const ed = e.target.closest('[data-mkfirm]');
   if(ed){ e.preventDefault(); const no = ed.dataset.mkfirm, st = PREQ[no] && !preqCancel(PREQ[no]) ? PREQ[no] : null, srv = !!st && preqBusy(st) && !!preqFirm;
     const f = (srv ? firmOf(st) : (firmDraft(no) || firmOf(st))) || {lead: '', cons: [], light: false};
-    MKF[no] = {mode: srv ? 'edit' : 'draft', lead: f.lead || '', cons: f.cons.join(', '), light: !!f.light, rr: f.rr || ''};
+    MKF[no] = {mode: srv ? 'edit' : 'draft', lead: f.lead || '', cons: f.cons.join(', '), light: !!f.light, rr: f.rr || '', strategy: f.strategy || ''};
     const line = ed.closest('.mkfirm'), nx = line && line.nextElementSibling;
     if(line && !(nx && nx.matches(`[data-mkform="${CSS.escape(no)}"]`))) line.insertAdjacentHTML('afterend', mkForm(no)); return; }
   const cl = e.target.closest('[data-mkclose]');
@@ -498,7 +500,7 @@ document.addEventListener('click', async e => {
     document.querySelectorAll(`[data-mkprop="${CSS.escape(no)}"]`).forEach(x => { if(!preqBusy(PREQ[no])) x.disabled = false; }); return; }
   const go = e.target.closest('[data-mkgo]');
   if(go){ e.preventDefault(); const no = go.dataset.mkgo, f = MKF[no]; if(!f) return;
-    const firm = firmParse(f.lead, f.cons, f.light, f.rr); firmSave({lead: firm.lead, cons: firm.cons});
+    const firm = firmParse(f.lead, f.cons, f.light, f.rr, f.strategy); firmSave({lead: firm.lead, cons: firm.cons});
     go.disabled = true; const t0 = go.textContent; go.textContent = '보내는 중…';
     try {
       if(f.mode === 'draft'){ firmDraftSave(no, firm); delete MKF[no]; const fm = go.closest('[data-mkform]'), ln = fm && fm.previousElementSibling;
@@ -511,7 +513,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-mkprop]'); if(!b || !preqSet) return; e.preventDefault();
   { const no = b.dataset.mkprop; if(MKF[no] || !mkRec(no)) return; // 11/17 22:38 사업기획팀장 «경량화로 만들기에서 (주)유원지리정보시스템이 자동으로 있는 것은 안 좋음 — 빈칸 처리»: 다른 사업에 쓴 이름(firmLast)은 끌어오지 않는다
     const D0 = firmDraft(no), L = D0 || firmOf(PREQ[no]) || {lead: '', cons: []};
-    MKF[no] = {mode: 'new', lead: L.lead || '', cons: (Array.isArray(L.cons) ? L.cons : []).join(', '), light: b.dataset.mklight === '1' || !!(D0 && D0.light), rr: L.rr || ''};
+    MKF[no] = {mode: 'new', lead: L.lead || '', cons: (Array.isArray(L.cons) ? L.cons : []).join(', '), light: b.dataset.mklight === '1' || !!(D0 && D0.light), rr: L.rr || '', strategy: L.strategy || ''};
     document.querySelectorAll(`[data-mkprop="${CSS.escape(no)}"]`).forEach(x => { x.disabled = true; }); const row = b.closest('.mkrow'); if(row) row.insertAdjacentHTML('afterend', mkForm(no));
     const inp = document.querySelector(`[data-mkform="${CSS.escape(no)}"] input`); if(inp) inp.focus(); return; }
 });
@@ -1849,8 +1851,8 @@ let rndKind = load('rndk', '');
    연구개발·기업지원 공고 카드의 「사업계획서 만들기」 → 공용 저장소 planReq(문서 id = 공고 id). 제작은 PC 예약 작업 「연구개발·기업지원 사업계획서 자동 작성」이
    공고문·RFP·양식을 읽고 웨이즈원 역량을 먼저 판정한 뒤(작성/보류), 작성으로 판정한 사업만 공고 양식(HWPX면 그 파일)에 채워 P 결과 폴더에 둔다.
    상태: queued 요청됨 → working(progress) → done 완료 / hold 역량 부족으로 보류(사유) / error 실패·취소 */
-var PLANREQ = {}, PLAN_ON = false, planSet = null, planStop = null;
-const PLF = {};   // 열어 둔 요청 칸: 공고 id → {role, partners, rr, pick, rfp, memo}
+var PLANREQ = {}, PLAN_ON = false, PLAN_SRC = '', planSet = null, planStop = null;   // PLAN_SRC: page(레이더 페이지) | web(회원 홈페이지, 12/14)
+const PLF = {};   // 열어 둔 요청 칸: 공고 id → {role, partners, rr, pick, rfp, memo, strategy}
 /* 세부 과제(RFP) 목록(12/10 사업기획팀장 «공고문에 RFP가 있으면 RFP 제목과 주요내용을 간략하게 설명하고, 그것을 선택하면 해당 주제에 맞는 사업계획서»):
    공용 저장소 rfpList(문서 id = 공고 id) — 수집 작업이 RFP가 있는 공고를 queued로 올리거나 「세부 과제 목록 읽기」를 누르면, 사업계획서 작성 작업(:27)이
    과제별 제목·주요 내용·규모·웨이즈원 적합도를 채운다(state queued → working → done | none(과제별 RFP 없음) | error). 과제를 고르면 그 과제로 planReq를 만든다 */
@@ -1864,7 +1866,7 @@ function planNext(){   // 매시 27분(평일·주말 모두) — 예약 작업�
 function planState(st){
   if(!st) return '';
   const g = st.gate || {};
-  if(st.state === 'queued') return `<span class="mkst">요청됨 ${esc(String(st.at || '').slice(5).replace('-', '/'))} · ${esc(PLAN_ROLE[st.role] || PLAN_ROLE.lead)} — 다음 작성 실행 ${planNext()}에 공고문·RFP·양식을 읽고 역량부터 판정합니다</span>`;
+  if(st.state === 'queued') return `<span class="mkst">요청됨 ${esc(String(st.at || '').slice(5).replace('-', '/'))} · ${esc(PLAN_ROLE[st.role] || PLAN_ROLE.lead)}${st.strategy ? ' · 핵심전략 입력됨' : ''} — ${PLAN_SRC === 'web' ? '레이더 작성 대기열로 넘어간 뒤(매시 57분) 다음 작성 실행(매시 27분)에' : `다음 작성 실행 ${planNext()}에`} 공고문·RFP·양식을 읽고 역량부터 판정합니다</span>`;
   if(st.state === 'working') return `<span class="mkst">작성 중 — ${esc(st.progress || '공고문·양식 읽는 중')}${g.verdict ? ` · 역량 판정 <b>${esc(g.verdict)}</b>${g.score != null ? ` ${esc(g.score)}점` : ''}` : ''}</span>`;
   if(st.state === 'done') return `<span class="mkst done">완료 ${esc(st.doneAt || '')}${st.score != null ? ` · 검수 <b>${esc(st.score)}점</b>` : ''}${st.flags != null ? ` · 입력 필요 ${esc(st.flags)}곳` : ''} — ${esc(st.outDir || '')}</span>${st.note ? `<span class="nmeta">${esc(st.note)}</span>` : ''}`;
   if(st.state === 'hold') return `<span class="mkst err">보류 — 역량 판정 ${g.score != null ? `${esc(g.score)}점 ` : ''}<b>${esc(g.verdict || '보류')}</b>: ${esc(g.why || st.msg || '')}</span>${(g.gaps || []).length ? `<span class="nmeta">부족한 것: ${g.gaps.map(esc).join(' · ')}</span>` : ''}`;
@@ -1878,9 +1880,10 @@ function planForm(id){
     <label>함께할 기관 :<input type="text" data-plf="partners" maxlength="200" value="${esc(f.partners)}" placeholder="없으면 비움 · 여러 곳은 쉼표로(수요기관·대학 등)"></label>
     <label class="mkrr">R&amp;R :<textarea data-plf="rr" maxlength="1000" rows="3" placeholder="기관별 역할을 한 줄씩(선택) — 예) 웨이즈원: 정밀지도·관제 플랫폼 / ○○대학: 수요 분석 모델 / ○○시: 실증 운영">${esc(f.rr || '')}</textarea></label>
     <label>세부 과제 :<input type="text" data-plf="pick" maxlength="160" value="${esc(f.pick)}" placeholder="비우면 웨이즈원에 맞는 과제를 RFP에서 고름"></label>${f.rfp ? `<span class="nmeta">고른 과제(RFP): <b>${esc((f.rfp.no ? f.rfp.no + ' ' : '') + f.rfp.title)}</b> — 이 과제의 RFP만 읽어 주제에 맞춰 씁니다</span>` : ''}
+    <label class="mkrr">핵심전략 :<textarea data-plf="strategy" maxlength="1500" rows="4" placeholder="비우면 공고문·RFP와 학습된 자료(BMC 제품·수행 실적·P 프로젝트 실적·역량 판정)로 핵심전략을 도출해 씁니다 — 적으면 그 전략을 사업 목표·추진전략·차별성·성과지표의 기준으로 씁니다. 예) ① 실증 데이터로 정확도 입증 ② 지자체 확산 모델 ③ 기존 플랫폼 연계로 사업화 앞당김">${esc(f.strategy || '')}</textarea></label>
     <label>요청 사항 :<input type="text" data-plf="memo" maxlength="300" value="${esc(f.memo)}" placeholder="강조할 제품·기술, 예산 규모 등(선택)"></label>
     <span class="mkfact"><button type="button" class="btn mk" data-plgo="${esc(id)}">이 조건으로 작성 요청</button><button type="button" class="btn" data-plclose="${esc(id)}">닫기</button></span>
-    <span class="nmeta">공고문·RFP·사업계획서 양식을 읽고 웨이즈원 역량(BMC 제품·나라장터 수행 실적·보유 자격)과 맞춰 먼저 판정합니다. R&amp;R을 적으면 참여기관별 역할 분담을 그대로 따르고, 기관들의 강점이 결합한 시너지로 최고의 수행역량을 보여 주도록 씁니다. 역량이 되는 사업만 공고 양식 그대로 채우고, 판정이 낮으면 작성하지 않고 «보류»와 부족한 점을 알립니다. 인력·예산·재무처럼 확인할 수 없는 칸은 지어내지 않고 「입력 필요」로 둡니다.</span></div>`;
+    <span class="nmeta">공고문·RFP·사업계획서 양식을 읽고 웨이즈원 역량(BMC 제품·나라장터 수행 실적·보유 자격)과 맞춰 먼저 판정합니다. R&amp;R을 적으면 참여기관별 역할 분담을 그대로 따르고, 기관들의 강점이 결합한 시너지로 최고의 수행역량을 보여 주도록 씁니다. 핵심전략을 적으면 그 전략을 기준으로 쓰고, 비우면 학습된 자료로 핵심전략을 도출합니다. 역량이 되는 사업만 공고 양식 그대로 채우고, 판정이 낮으면 작성하지 않고 «보류»와 부족한 점을 알립니다. 인력·예산·재무처럼 확인할 수 없는 칸은 지어내지 않고 「입력 필요」로 둡니다.</span></div>`;
 }
 function planLine(x){
   if(!PLAN_ON) return '';
@@ -1891,12 +1894,39 @@ function planLine(x){
 }
 (async () => {
   const RT = null; // 홈페이지: 키워드 분석·저장소 사본 전용
-  if(!RT) return;   // 회원 홈페이지에는 아직 없음(레이더 페이지에서만 요청)
+  const redraw = () => { if(READY.has('rnd')){ try { renderPrograms(); } catch(e){ console.error(e); } } };
+  if(!RT){   // 회원 홈페이지(12/14 사업기획팀장 «홈페이지에서는 왜 그 기능이 없어?»): 회원 서버 plan_req·rfp_list 표에 요청만 남기고, 처리 상태·과제 목록은 레이더 쪽에서 되돌아온다
+    const W = typeof window !== 'undefined' && window.W1STORE;
+    if(!W || typeof W.planReq !== 'function') return;
+    try {
+      const s = await W.planReq();
+      if(!s || !s.ok) return;
+      let last = '';
+      const pull = async () => {
+        const got = await s.list(), P = {}, R = {};
+        ((got && got.plans) || []).forEach(r => { if(!r || !r.id) return;
+          if(r.cancel && planBusy(r)) r = Object.assign({}, r, {state: 'error', msg: `홈페이지에서 취소(${r.cancel}) — 작성하지 않음`});   // 취소는 다음 연결 때 레이더 대기열에도 반영된다
+          P[r.id] = r; });
+        ((got && got.rfps) || []).forEach(r => { if(r && r.id) R[r.id] = r; });
+        const k = JSON.stringify([P, R]); if(k === last) return; last = k; PLANREQ = P; RFPL = R; redraw();
+      };
+      PLAN_SRC = 'web'; PLAN_ON = !!s.canWrite;
+      planSet = async (id, rec) => { await s.request(id, rec); last = ''; await pull(); };
+      planStop = async id => { await s.cancel(id); last = ''; await pull(); };
+      rfpAsk = async id => { await s.rfpAsk(id); last = ''; await pull(); };
+      await pull(); redraw();
+      // 요청됨·작성 중·과제 읽는 중이 있으면 1분, 아니면 3분마다 다시 읽는다(화면을 보고 있을 때만)
+      const tick = () => { const busy = Object.values(PLANREQ).some(planBusy) || Object.values(RFPL).some(r => r && (r.state === 'queued' || r.state === 'working'));
+        setTimeout(() => { (document.visibilityState === 'visible' ? pull() : Promise.resolve()).catch(() => {}).then(tick); }, busy ? 60000 : 180000); };
+      tick();
+    } catch(e){}
+    return;
+  }
   try {
     const [db, user] = await Promise.all([RT.use('db').catch(() => null), RT.use('user').catch(() => null)]);
     if(!db) return;
     let uid = ''; if(user){ try { uid = await user.id(); } catch(e){} }
-    PLAN_ON = true;
+    PLAN_ON = true; PLAN_SRC = 'page';
     planSet = (id, rec) => db.collection('planReq').doc(id).set(Object.assign({}, rec, {id, state: 'queued', at: NOWK, by: uid}));
     planStop = id => db.collection('planReq').doc(id).update({state: 'error', msg: `레이더 페이지에서 취소(${kstNow()}) — 작성하지 않음`});
     rfpAsk = id => db.collection('rfpList').doc(id).set({id, state: 'queued', at: NOWK, by: uid, items: []});
@@ -1914,11 +1944,11 @@ function planLine(x){
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-plan]');
   if(b && PLAN_ON){ e.preventDefault(); const id = b.dataset.plan; const st = PLANREQ[id] || {};
-    PLF[id] = {role: st.role || 'lead', partners: st.partners || '', rr: st.rr || '', pick: st.pick || '', rfp: st.rfp || null, memo: ''}; renderPrograms();
+    PLF[id] = {role: st.role || 'lead', partners: st.partners || '', rr: st.rr || '', pick: st.pick || '', rfp: st.rfp || null, memo: '', strategy: st.strategy || ''}; renderPrograms();
     const inp = document.querySelector(`[data-plform="${CSS.escape(id)}"] select`); if(inp) inp.focus(); return; }
   const rp = e.target.closest('[data-plrfp]');
   if(rp && PLAN_ON){ e.preventDefault(); const id = rp.dataset.plrfp, it = ((RFPL[id] || {}).items || [])[+rp.dataset.i]; if(!it) return; const st = PLANREQ[id] || {};
-    PLF[id] = {role: st.role || 'lead', partners: st.partners || '', rr: st.rr || '', pick: (it.no ? it.no + ' ' : '') + it.title, rfp: {key: it.key || '', no: it.no || '', title: it.title}, memo: ''}; renderPrograms();
+    PLF[id] = {role: st.role || 'lead', partners: st.partners || '', rr: st.rr || '', pick: (it.no ? it.no + ' ' : '') + it.title, rfp: {key: it.key || '', no: it.no || '', title: it.title}, memo: '', strategy: st.strategy || ''}; renderPrograms();
     const fm = document.querySelector(`[data-plform="${CSS.escape(id)}"]`); if(fm){ fm.scrollIntoView({block: 'nearest'}); const s0 = fm.querySelector('select'); if(s0) s0.focus(); } return; }
   const ra = e.target.closest('[data-rfpask]');
   if(ra && rfpAsk){ e.preventDefault(); ra.disabled = true; ra.textContent = '요청하는 중…';
@@ -1929,7 +1959,7 @@ document.addEventListener('click', async e => {
   if(go && planSet){ e.preventDefault(); const id = go.dataset.plgo, f = PLF[id] || {}; const x = (PG.items || []).find(v => v.id === id) || {};
     go.disabled = true; go.textContent = '요청하는 중…';
     try { await planSet(id, {title: x.title || id, kind: x.kind || '', url: x.url || ((x.links || [])[0] || {}).url || '', agency: x.agency || '', ministry: x.ministry || '', close: x.close || null,
-        role: f.role || 'lead', partners: String(f.partners || '').trim().slice(0, 200), rr: String(f.rr || '').trim().slice(0, 1000), pick: String(f.pick || '').trim().slice(0, 160), memo: String(f.memo || '').trim().slice(0, 300), rfp: f.rfp && String(f.pick || '').includes(f.rfp.title) ? f.rfp : null});
+        role: f.role || 'lead', partners: String(f.partners || '').trim().slice(0, 200), rr: String(f.rr || '').trim().slice(0, 1000), pick: String(f.pick || '').trim().slice(0, 160), memo: String(f.memo || '').trim().slice(0, 300), strategy: String(f.strategy || '').trim().slice(0, 1500), rfp: f.rfp && String(f.pick || '').includes(f.rfp.title) ? f.rfp : null});
       delete PLF[id]; renderPrograms(); }
     catch(err){ go.disabled = false; go.textContent = '요청 실패 — 다시 누르기'; }
     return; }
@@ -1944,7 +1974,7 @@ document.addEventListener('input', e => { const i = e.target.closest('[data-plf]
 document.addEventListener('change', e => { const i = e.target.closest('[data-plf]'); if(!i) return; const fm = i.closest('[data-plform]'); const f = fm && PLF[fm.dataset.plform]; if(f) f[i.dataset.plf] = i.value; });
 function rfpPick(x){
   const r = RFPL[x.id];
-  if(!r){ return PLAN_ON && x.kind === 'rnd' ? `<div class="mkrow rfprow"><button type="button" class="btn" data-rfpask="${esc(x.id)}">세부 과제(RFP) 목록 읽기</button><span class="nmeta">공고 첨부의 과제별 RFP를 읽어 제목·주요 내용을 정리합니다 — 다음 작성 실행 ${planNext()}</span></div>` : ''; }
+  if(!r){ return PLAN_ON && x.kind === 'rnd' ? `<div class="mkrow rfprow"><button type="button" class="btn" data-rfpask="${esc(x.id)}">세부 과제(RFP) 목록 읽기</button><span class="nmeta">공고 첨부의 과제별 RFP를 읽어 제목·주요 내용을 정리합니다 — ${PLAN_SRC === 'web' ? '레이더로 넘어간 뒤(매시 57분) 다음 작성 실행(매시 27분)' : '다음 작성 실행 ' + planNext()}</span></div>` : ''; }
   const its = (r.items || []).filter(it => it && it.title);
   const ttl = its.length ? `<ol class="rfpli">${its.map(it => `<li><b>${esc((it.no ? it.no + ' ' : '') + it.title)}</b></li>`).join('')}</ol>` : '';
   if(r.state === 'queued' || r.state === 'working') return `<div class="rfpl"><span class="mkst">세부 과제(RFP) 읽는 중 — ${r.state === 'working' ? esc(r.progress || '첨부 읽는 중') : '다음 작성 실행 ' + planNext()}</span>${ttl}</div>`;
@@ -1962,7 +1992,7 @@ function planPanel(){
   if(!PLAN_ON || !rows.length) return '';
   return `<section class="panel mypanel plpanel"><div class="sec-head"><h3>사업계획서 작성 사업 <em>${rows.length}</em></h3>
     <p class="muted small">「사업계획서 만들기」를 누른 공고입니다. 역량 판정에서 «보류»가 나온 사업은 작성하지 않고 이유를 남깁니다. 완성본은 PC의 P 결과 폴더(99. AI자동생성)에 있습니다.</p></div>
-    <ul class="prl">${rows.map(r => `<li><span class="st"><b>${esc(({queued: '요청됨', working: '작성 중', done: '완료', hold: '보류', error: '취소·실패'})[r.state] || r.state)}</b>${esc(String(r.at || '').slice(5, 16))}</span><div class="bd">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title || r.id)}</a>` : `<b>${esc(r.title || r.id)}</b>`}<span class="nmeta">${esc([r.agency || r.ministry, PLAN_ROLE[r.role] || '', r.partners ? '함께: ' + r.partners : '', r.rfp ? '과제: ' + ((r.rfp.no ? r.rfp.no + ' ' : '') + r.rfp.title) : '', r.rr ? 'R&R 입력됨' : ''].filter(Boolean).join(' · '))}</span><div class="mkrow">${planState(r)}</div></div></li>`).join('')}</ul></section>`;
+    <ul class="prl">${rows.map(r => `<li><span class="st"><b>${esc(({queued: '요청됨', working: '작성 중', done: '완료', hold: '보류', error: '취소·실패'})[r.state] || r.state)}</b>${esc(String(r.at || '').slice(5, 16))}</span><div class="bd">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title || r.id)}</a>` : `<b>${esc(r.title || r.id)}</b>`}<span class="nmeta">${esc([r.agency || r.ministry, PLAN_ROLE[r.role] || '', r.partners ? '함께: ' + r.partners : '', r.rfp ? '과제: ' + ((r.rfp.no ? r.rfp.no + ' ' : '') + r.rfp.title) : '', r.rr ? 'R&R 입력됨' : '', r.strategy ? '핵심전략 입력됨' : ''].filter(Boolean).join(' · '))}</span><div class="mkrow">${planState(r)}</div></div></li>`).join('')}</ul></section>`;
 }
 function renderPrograms(){
   const FIT = {high: '적합도 높음', mid: '검토'};

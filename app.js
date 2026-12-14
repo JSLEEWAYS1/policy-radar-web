@@ -178,7 +178,8 @@ async function proposalStore() {
     firm: async (no, firm) => { const d = chk(await T().update({req: {firm}}).eq('no', no).in('state', ['queued', 'working']).select('no, req'));
       const got = Array.isArray(d) && d[0] && d[0].req && d[0].req.firm;
       // 서버(jsonb)는 칸 순서를 바꿔 돌려주므로 칸별로 비교한다(11/17)
-      if (!got || got.lead !== firm.lead || JSON.stringify(got.cons || []) !== JSON.stringify(firm.cons || []) || !!got.light !== !!firm.light) { const e = new Error('제안사명 서버 설정 전'); e.code = 'setup'; throw e; } },
+      if (!got || got.lead !== firm.lead || JSON.stringify(got.cons || []) !== JSON.stringify(firm.cons || []) || !!got.light !== !!firm.light
+          || (got.strategy || '') !== (firm.strategy || '') || (got.rr || '') !== (firm.rr || '')) { const e = new Error('제안사명 서버 설정 전'); e.code = 'setup'; throw e; } },   // 핵심전략·R&R(12/14)도 맞았는지 본다
     // 초안 내려받기: 비공개 파일함 proposal-out의 5분짜리 서명 주소(파일 이름은 한글 원래 이름으로 저장되게)
     url: async (path, name) => chk(await sb.storage.from('proposal-out').createSignedUrl(path, 300, {download: name || true})).signedUrl
   };
@@ -219,7 +220,37 @@ async function rfpStore() {
     remove: async row => { chk(await T().delete().eq('id', row.id)); if (row.path) await B().remove([row.path]); }
   };
 }
-window.W1STORE = {trackManual: trackStore, trackCerts: certStore, proposalReq: proposalStore, rfpUploads: rfpStore};
+// 사업계획서 만들기·세부 과제(RFP) 목록 읽기(12/14 사업기획팀장 «연구개발 및 기업지원에서 사업계획서 작성이 … 홈페이지에서는 왜 그 기능이 없어?»):
+// 회원 서버의 plan_req·rfp_list 표(supabase/plan_req.sql). 회원은 요청·작성 취소만 남기고, 작성 중·완료·보류·실패와 과제 목록은
+// 레이더 쪽(PC 작업 → 공용 저장소 → 「홈페이지 제안서 요청 연결」 → GitHub Actions)이 되돌려 쓴다.
+async function planStore() {
+  const T = () => sb.from('plan_req'), L = () => sb.from('rfp_list');
+  const probe = await T().select('id').limit(1);
+  if (probe.error) {
+    const m = String(probe.error.code || '') + ' ' + String(probe.error.message || '');
+    return {ok: false, why: /42P01|PGRST205|PGRST106|does not exist|schema cache/i.test(m) ? 'setup' : 'error'};
+  }
+  const chk = r => { if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; throw e; } return r.data; };
+  const kst = s => { const t = Date.parse(s); return isNaN(t) ? '' : new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
+  const REQ = ['title', 'kind', 'url', 'agency', 'ministry', 'close', 'role', 'partners', 'rr', 'pick', 'memo', 'rfp', 'strategy'];
+  return {
+    ok: true, canWrite: me?.status === 'approved',
+    list: async () => {
+      const [p, l] = await Promise.all([T().select('id, state, at, req, result, cancel_at').order('at', {ascending: false}).limit(300),
+                                        L().select('id, state, at, result').order('at', {ascending: false}).limit(300)]);
+      const plans = (chk(p) || []).map(x => { const q = x.req && typeof x.req === 'object' ? x.req : {}, base = {};
+        REQ.forEach(k => { if (q[k] != null) base[k] = q[k]; });
+        return Object.assign(base, x.result || {}, {id: x.id, state: x.state, at: kst(x.at), cancel: x.cancel_at ? kst(x.cancel_at).slice(5).replace('-', '/') : null}); });
+      const rfps = (l.error ? [] : (l.data || [])).map(x => Object.assign({}, x.result || {}, {id: x.id, state: x.state, at: (x.result && x.result.at) || kst(x.at)}));
+      return {plans, rfps};
+    },
+    request: async (id, req) => chk(await T().upsert({id, req, state: 'queued'}, {onConflict: 'id'})),
+    cancel: async id => { const d = chk(await T().update({cancel_at: new Date().toISOString()}).eq('id', id).in('state', ['queued', 'working']).select('id, cancel_at'));
+      if (!Array.isArray(d) || !d.length || !d[0].cancel_at) { const e = new Error('이미 작성이 끝났거나 취소할 수 없습니다'); e.code = 'late'; throw e; } },
+    rfpAsk: async id => chk(await L().upsert({id, state: 'queued'}, {onConflict: 'id'}))
+  };
+}
+window.W1STORE = {trackManual: trackStore, trackCerts: certStore, proposalReq: proposalStore, rfpUploads: rfpStore, planReq: planStore};
 
 function openApp(D) {
   $('#gate').hidden = true; $('#app').hidden = false;
