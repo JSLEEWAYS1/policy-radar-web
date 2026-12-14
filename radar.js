@@ -2366,7 +2366,13 @@ function renderOpeninfo(){
   const kwn = (O.kws||[]).length, rg = O.range||{};
   const fmt8 = d => /^\d{8}$/.test(String(d||'')) ? `${String(d).slice(0,4)}.${String(d).slice(4,6)}.${String(d).slice(6,8)}` : '';
   $('#oiintro').innerHTML = `정보공개포털(open.go.kr)에 올라오는 정부·지자체·공공기관의 결재문서 목록 가운데, 웨이즈원 제품 키워드가 <b>제목</b>에 든 문서를 모읍니다. 나라장터에 공고가 나오기 전에 기관이 어떤 사업을 준비하는지(추진계획·계약의뢰·과업심의·예산), 누가 계약했는지(계약·선정) 먼저 볼 수 있습니다. 감리·공사·물품 구매·대금 지급·복무 같은 행정 문서는 뺍니다. 문서 제목·기관·부서·문서번호만 모으며 담당자 이름은 모으지 않습니다. 제목을 누르면 정보공개포털 원문 화면이 열립니다. 원문이 없거나 부분공개·비공개인 문서는 정보공개포털에서 정보공개청구로 받아볼 수 있습니다.${kwn?` 검색어 <b class="num">${kwn}</b>개${fmt8(rg.from)?` · 조회 기간 ${fmt8(rg.from)}~${fmt8(rg.to)}`:''}.`:''}${O.checkedAt?` <span class="asof">마지막 확인 ${esc(O.checkedAt)}</span>`:''}`;
-  const cut = OF.days ? new Date(Date.now() + 9*3600e3 - OF.days*864e5).toISOString().slice(0,10) : '';
+  // 12/14 사업기획팀장(사람) «사업기회 탭 안의 정보공개는 업데이트가 되는거야?»: 수집이 멈추면(마지막 확인이 3일 넘게 지남) 화면 맨 위에 알리고,
+  // 기간 단추(7·30·90일)는 오늘이 아니라 마지막 수집일을 기준으로 센다 — 멈춘 동안 「30일」이 비어 보이지 않게
+  const lastD = String(O.checkedAt||'').slice(0,10), staleD = lastD ? Math.floor((Date.parse(NOWK.slice(0,10)) - Date.parse(lastD)) / 864e5) : 0;
+  const stale = staleD > 3, why = O.pause || (stale && lastD < '2026-11-12' ? '정보공개포털이 <b>2026-11-12</b>부터 「정보목록」 메뉴를 점검·정비 중입니다(재개 일정 미정, 포털 공지사항). 우리 수집 도구 문제가 아니며, 메뉴가 다시 열리면 다음 정기 수집(평일 11:23)이 그동안 쌓인 문서까지 이어 모읍니다.' : '');
+  $('#oistale').hidden = !stale; if(stale) $('#oistale').innerHTML = `<b>새 문서 수집이 <span class="num">${staleD}</span>일째 멈춰 있습니다</b> — 마지막 수집 ${esc(O.checkedAt)}. ${why} 아래 목록과 기간 단추는 마지막 수집일 기준입니다.`;
+  const anchor = stale ? Date.parse(lastD + 'T12:00:00Z') : Date.now() + 9*3600e3;
+  const cut = OF.days ? new Date(anchor - OF.days*864e5).toISOString().slice(0,10) : '';
   const q = OF.q.trim().toLowerCase();
   const base0 = ALL.filter(x => (!cut || String(x.date) >= cut) && (!OF.se || x.se === OF.se) && (!q || [x.title,x.org,x.dept,x.unit,x.docNo,(x.kws||[]).join(' ')].join(' ').toLowerCase().includes(q)));
   const base1 = base0.filter(x => !OF.prod || (x.products||[]).includes(OF.prod));
