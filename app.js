@@ -143,7 +143,7 @@ async function proposalStore() {
   const chk = r => { if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; throw e; } return r.data; };
   const kst = s => { const t = Date.parse(s); return isNaN(t) ? '' : new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
   return {
-    ok: true, canWrite: me?.status === 'approved',
+    ok: true, canWrite: me?.status === 'approved', isAdmin: me?.status === 'approved' && me?.role === 'admin',   // 12/15 사업기획팀장: 제안서·사업계획서 만들기는 관리자만
     list: async () => {
       let r = await T().select('no, state, at, req, result, dl, cancel_at').order('at', {ascending: false}).limit(300);   // cancel_at: 만들기 취소(proposal_cancel.sql, 11/17)
       if (r.error) r = await T().select('no, state, at, req, result, dl').order('at', {ascending: false}).limit(300);  // proposal_cancel.sql 실행 전
@@ -234,7 +234,7 @@ async function planStore() {
   const kst = s => { const t = Date.parse(s); return isNaN(t) ? '' : new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
   const REQ = ['title', 'kind', 'url', 'agency', 'ministry', 'close', 'role', 'partners', 'rr', 'pick', 'memo', 'rfp', 'strategy'];
   return {
-    ok: true, canWrite: me?.status === 'approved',
+    ok: true, canWrite: me?.status === 'approved', isAdmin: me?.status === 'approved' && me?.role === 'admin',   // 12/15 사업기획팀장: 제안서·사업계획서 만들기는 관리자만
     list: async () => {
       const [p, l] = await Promise.all([T().select('id, state, at, req, result, cancel_at').order('at', {ascending: false}).limit(300),
                                         L().select('id, state, at, result').order('at', {ascending: false}).limit(300)]);

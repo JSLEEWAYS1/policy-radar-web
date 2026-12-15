@@ -474,6 +474,13 @@ b.clv.l3{background:color-mix(in srgb,var(--mark) 16%,var(--surface));color:var(
 .mkform label.mkrr{flex:1 1 100%;align-items:flex-start}.mkform textarea{flex:1;min-width:0;min-height:58px;padding:6px 9px;border:1px solid var(--line2);border-radius:6px;font:inherit;font-weight:400;font-size:.88rem;line-height:1.5;background:var(--paper);color:var(--ink);resize:vertical}
 .mkform .nmeta{flex-basis:100%}
 .mkdl{margin-top:2px}
+/* 관리자 전용 안내 창(12/15) */
+.admdlg{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,#000 45%,transparent)}
+.admdlg[hidden]{display:none!important}
+.admbox{width:100%;max-width:420px;display:grid;gap:10px;padding:22px 22px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);box-shadow:0 14px 44px rgba(0,0,0,.28)}
+.admbox h3{font-size:1.1rem}
+.admbox p{margin:0;color:var(--ink2);font-size:.92rem;line-height:1.6}
+.admact{display:flex;justify-content:flex-end;margin-top:4px}
 .mkdl .dbtn{cursor:pointer;font:inherit;font-size:.84rem}
 .mkdl .mkwhy{display:block;flex-basis:100%;margin:0 0 4px;padding:6px 10px;border-left:3px solid var(--warn);background:var(--tint);color:var(--ink2);font-size:.84rem;line-height:1.5}
 /* 제안서 작성 사업(2026-11-11): 「제안서·발표자료 만들기」를 누른 사업을 나라장터 탭 맨 위에 따로 모은다 */

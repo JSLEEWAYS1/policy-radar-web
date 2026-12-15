@@ -412,6 +412,23 @@ function dlGrid(L){
     ${mark.length ? `<details class="dlmark"><summary>입력 필요 표시본 ${mark.length}개 — 채울 곳을 색으로 표시한 판</summary>${grid(mark)}</details>` : ''}
     ${ex.length ? `<div class="dlex">${ex.map(f => btn(f, exLab(f))).join('')}</div>` : '<div class="dlex"><span class="dbx none">검토표 — 아직 없음</span></div>'}</div>`;
 }
+/* 12/15 사업기획팀장(사람) «제안서 및 사업계획서 만들기는 관리자 권한이 있는 사용자만 … 권한이 없는 사람이 클릭시, 관리자에게 문의하세요 팝업창 노출»
+   회원 홈페이지: 회원 서버 profiles.role = admin(서버 proposal_req·plan_req 보호도 관리자만 받음) · 레이더 페이지: 소유자·편집 권한자.
+   만들기·다시 만들기·작성 요청·만들기 취소·제안사명 고치기를 막고, 단추는 그대로 보이되 누르면 안내 창을 띄운다 */
+var MK_ADMIN = false;
+async function rtAdmin(u){ if(!u) return false;
+  const ask = async f => { try { if(typeof u[f] !== 'function') return false; const v = u[f](); return !!(v && typeof v.then === 'function' ? await v : v); } catch(e){ return false; } };
+  return (await ask('isOwner')) || (await ask('canEdit')); }
+function askAdmin(){
+  let d = document.getElementById('admdlg');
+  if(!d){ d = document.createElement('div'); d.id = 'admdlg'; d.className = 'admdlg'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'admdlg-h'); d.setAttribute('aria-describedby', 'admdlg-p');
+    d.innerHTML = '<div class="admbox"><h3 id="admdlg-h">관리자에게 문의하세요</h3><p id="admdlg-p">제안서·발표자료와 사업계획서 만들기는 관리자 권한이 있는 회원만 쓸 수 있습니다. 만들어야 할 사업이 있으면 관리자에게 요청해 주세요.</p><div class="admact"><button type="button" class="btn mk" data-admok>확인</button></div></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { if(e.target === d || e.target.closest('[data-admok]')) d.hidden = true; });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && !d.hidden) d.hidden = true; }); }
+  d.hidden = false; const ok = d.querySelector('[data-admok]'); if(ok) ok.focus();
+}
 (async () => {
   const RT = null; // 홈페이지: 키워드 분석·저장소 사본 전용
   const redraw = () => { if(READY.has('g2b')) renderPipe(); if(READY.has('pub')){ try { renderEx(); } catch(e){ console.error(e); } } try { renderMine(); } catch(e){ console.error(e); } };
@@ -421,6 +438,7 @@ function dlGrid(L){
     try {
       const s = await W.proposalReq();
       if(!s || !s.ok) return;
+      MK_ADMIN = MK_ADMIN || !!s.isAdmin;
       let last = '';
       const pull = async () => {
         const rows = await s.list(), M = {};
@@ -449,7 +467,7 @@ function dlGrid(L){
     const [db, user] = await Promise.all([RT.use('db').catch(() => null), RT.use('user').catch(() => null)]);
     if(!db) return;
     PREQ_SRC = 'page'; PREQ_ON = true;
-    if(user){ try { preqUid = await user.id(); } catch(e){} }
+    if(user){ try { preqUid = await user.id(); } catch(e){} MK_ADMIN = MK_ADMIN || await rtAdmin(user); }
     preqSet = (no, rec) => db.collection('proposalReq').doc(no).set(Object.assign({}, rec, {no, state: 'queued', at: NOWK, by: preqUid || ''}));
     preqStop = no => db.collection('proposalReq').doc(no).update({state: 'error', msg: `레이더 페이지에서 취소(${kstNow()}) — 만들지 않음`});
     preqFirm = (no, firm) => db.collection('proposalReq').doc(no).update({firm});
@@ -483,6 +501,7 @@ document.addEventListener('click', async e => {
     catch(err){ d.textContent = '받기 실패 — 다시 누르기'; }
     finally { d.disabled = false; setTimeout(() => { if(d.textContent !== t && !/실패/.test(d.textContent)) d.textContent = t; }, 1500); } return; }
   const xc = e.target.closest('[data-mkcancel]');
+  if(xc && preqStop && !MK_ADMIN){ e.preventDefault(); askAdmin(); return; }
   if(xc && preqStop){ e.preventDefault(); const no = xc.dataset.mkcancel;
     if(!xc.dataset.armed){ xc.dataset.armed = '1'; xc.textContent = '한 번 더 누르면 취소'; setTimeout(() => { if(xc.isConnected && xc.dataset.armed && !xc.disabled){ delete xc.dataset.armed; xc.textContent = '만들기 취소'; } }, 5000); return; }
     xc.disabled = true; xc.textContent = '취소하는 중…';
@@ -490,6 +509,7 @@ document.addEventListener('click', async e => {
     catch(err){ xc.disabled = false; delete xc.dataset.armed; xc.textContent = /setup|column|PGRST204|42703/i.test(String(err && (err.code || err.message))) ? '취소 기능 서버 설정 전 — 관리자에게 알려 주세요' : '취소 실패 — 다시 누르기'; }
     return; }
   const ed = e.target.closest('[data-mkfirm]');
+  if(ed && !MK_ADMIN){ e.preventDefault(); askAdmin(); return; }
   if(ed){ e.preventDefault(); const no = ed.dataset.mkfirm, st = PREQ[no] && !preqCancel(PREQ[no]) ? PREQ[no] : null, srv = !!st && preqBusy(st) && !!preqFirm;
     const f = (srv ? firmOf(st) : (firmDraft(no) || firmOf(st))) || {lead: '', cons: [], light: false};
     MKF[no] = {mode: srv ? 'edit' : 'draft', lead: f.lead || '', cons: f.cons.join(', '), light: !!f.light, rr: f.rr || '', strategy: f.strategy || ''};
@@ -499,6 +519,7 @@ document.addEventListener('click', async e => {
   if(cl){ e.preventDefault(); const no = cl.dataset.mkclose; delete MKF[no]; const fm = cl.closest('[data-mkform]'); if(fm) fm.remove();
     document.querySelectorAll(`[data-mkprop="${CSS.escape(no)}"]`).forEach(x => { if(!preqBusy(PREQ[no])) x.disabled = false; }); return; }
   const go = e.target.closest('[data-mkgo]');
+  if(go && !MK_ADMIN){ e.preventDefault(); askAdmin(); return; }
   if(go){ e.preventDefault(); const no = go.dataset.mkgo, f = MKF[no]; if(!f) return;
     const firm = firmParse(f.lead, f.cons, f.light, f.rr, f.strategy); firmSave({lead: firm.lead, cons: firm.cons});
     go.disabled = true; const t0 = go.textContent; go.textContent = '보내는 중…';
@@ -511,6 +532,7 @@ document.addEventListener('click', async e => {
     } catch(err){ go.disabled = false; go.textContent = /setup|PGRST204|42703/i.test(String(err && (err.code || err.message))) ? '서버 설정 전이라 저장 못 함 — 관리자에게 알려 주세요' : t0 + ' — 실패, 다시 누르기'; }
     return; }
   const b = e.target.closest('[data-mkprop]'); if(!b || !preqSet) return; e.preventDefault();
+  if(!MK_ADMIN){ askAdmin(); return; }
   { const no = b.dataset.mkprop; if(MKF[no] || !mkRec(no)) return; // 11/17 22:38 사업기획팀장 «경량화로 만들기에서 (주)유원지리정보시스템이 자동으로 있는 것은 안 좋음 — 빈칸 처리»: 다른 사업에 쓴 이름(firmLast)은 끌어오지 않는다
     const D0 = firmDraft(no), L = D0 || firmOf(PREQ[no]) || {lead: '', cons: []};
     MKF[no] = {mode: 'new', lead: L.lead || '', cons: (Array.isArray(L.cons) ? L.cons : []).join(', '), light: b.dataset.mklight === '1' || !!(D0 && D0.light), rr: L.rr || '', strategy: L.strategy || ''};
@@ -1904,6 +1926,7 @@ function planLine(x){
     try {
       const s = await W.planReq();
       if(!s || !s.ok) return;
+      MK_ADMIN = MK_ADMIN || !!s.isAdmin;
       let last = '';
       const pull = async () => {
         const got = await s.list(), P = {}, R = {};
@@ -1928,7 +1951,7 @@ function planLine(x){
   try {
     const [db, user] = await Promise.all([RT.use('db').catch(() => null), RT.use('user').catch(() => null)]);
     if(!db) return;
-    let uid = ''; if(user){ try { uid = await user.id(); } catch(e){} }
+    let uid = ''; if(user){ try { uid = await user.id(); } catch(e){} MK_ADMIN = MK_ADMIN || await rtAdmin(user); }
     PLAN_ON = true; PLAN_SRC = 'page';
     planSet = (id, rec) => db.collection('planReq').doc(id).set(Object.assign({}, rec, {id, state: 'queued', at: NOWK, by: uid}));
     planStop = id => db.collection('planReq').doc(id).update({state: 'error', msg: `레이더 페이지에서 취소(${kstNow()}) — 작성하지 않음`});
@@ -1945,6 +1968,8 @@ function planLine(x){
   } catch(e){}
 })();
 document.addEventListener('click', async e => {
+  { const g = e.target.closest('[data-plan],[data-plrfp],[data-plgo],[data-plcancel]');
+    if(g && PLAN_ON && !MK_ADMIN){ e.preventDefault(); askAdmin(); return; } }
   const b = e.target.closest('[data-plan]');
   if(b && PLAN_ON){ e.preventDefault(); const id = b.dataset.plan; const st = PLANREQ[id] || {};
     PLF[id] = {role: st.role || 'lead', partners: st.partners || '', rr: st.rr || '', pick: st.pick || '', rfp: st.rfp || null, memo: '', strategy: st.strategy || ''}; renderPrograms();
