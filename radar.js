@@ -11,6 +11,7 @@ const GROUPS = [
   {id:'twin', name:'디지털트윈·공간정보', c:'var(--g-twin)'},
   {id:'air', name:'위성·우주', c:'var(--g-air)'},
   {id:'ai', name:'AI·데이터·로봇', c:'var(--g-ai)'},
+  {id:'mfg', name:'피지컬AI·제조AX', c:'var(--g-mfg)'},   // 12/16 산업부 피지컬 AI·제조 AX
   {id:'base', name:'국토·건설·재난', c:'var(--g-base)'},
   {id:'sea', name:'해양·항만', c:'var(--g-sea)'}   // 12/16 해수부 스마트항만·항만 자율주행
 ];
@@ -1480,10 +1481,10 @@ $('#kpis').innerHTML = [
 ].map(([v,l,c,t,pp])=>`<button type="button" class="kpi ${c||''}" data-tabgo="${t}"${pp?` data-pipego="${pp}"`:''}><b>${v}</b><span><i class="dot" style="--c:${({hot:'var(--ok)',pre:'var(--pre)',plan:'var(--plan)',rnd:'var(--rnd)'})[c]||'var(--ink3)'}"></i>${l}</span></button>`).join('');
 const NEWS = ((D.news||{}).items||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 const _d7 = new Date(Date.now() + 9*3600e3 - 7*864e5).toISOString().slice(0,10);
-[['openinfo', ((D.openinfo||{}).items||[]).filter(x=>x.sig==='order' && String(x.date) >= _d7).length], ['press', NEWS.filter(x=>String(x.date) >= _d7).length], ['g2b', nPlanItems + nPreItems + nBidItems], ['pub', exLive().length], ['rnd', PRG.length], ['catalog', P.length]].forEach(([t, n]) => { const b = document.getElementById('t-' + t); if(b) b.insertAdjacentHTML('beforeend', `<span class="n">${n}</span>`); });
+[['openinfo', ((D.openinfo||{}).items||[]).filter(x=>x.sig==='order' && String(x.date) >= _d7).length], ['press', NEWS.filter(x=>String(x.date) >= _d7).length], ['g2b', nPlanItems + nPreItems + nBidItems], ['pub', exLive().length], ['rnd', PRG.length], ['catalog', P.length], ['budget', ((D.budget||{}).items||[]).length]].forEach(([t, n]) => { const b = document.getElementById('t-' + t); if(b) b.insertAdjacentHTML('beforeend', `<span class="n">${n}</span>`); });
 
 /* tabs */
-const TABS = ['overview','press','g2b','pub','mine','trend','rnd','openinfo','ways1','track','idea','catalog','links','timeline','sources'];
+const TABS = ['overview','press','g2b','pub','mine','trend','rnd','openinfo','ways1','track','idea','catalog','budget','links','timeline','sources'];
 let cur = 'overview';
 // 탭 내용은 그 탭을 처음 열 때 그린다(첫 화면을 빨리 띄우기 위해). 다른 탭으로 바로 가는 버튼은 ensure로 그 탭을 먼저 그린다.
 const LAZY = {}, READY = new Set();
@@ -1503,7 +1504,7 @@ function show(t, opt={}){
 }
 $$('.tab').forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
 // 중분류: 위 줄을 누르면 그 중분류에서 마지막으로 본(없으면 첫) 화면을 연다
-const TGRP = {home: ['overview'], biz: ['g2b', 'pub', 'mine', 'rnd', 'openinfo', 'ways1'], mkt: ['trend', 'track', 'idea'], pol: ['catalog', 'links', 'timeline', 'press'], src: ['sources']};
+const TGRP = {home: ['overview'], biz: ['g2b', 'pub', 'mine', 'rnd', 'openinfo', 'ways1'], mkt: ['trend', 'track', 'idea'], pol: ['catalog', 'budget', 'links', 'timeline', 'press'], src: ['sources']};
 const grpOf = t => Object.keys(TGRP).find(g => TGRP[g].includes(t)) || 'home';
 const LASTG = {};
 function syncTabs(t){
@@ -2469,6 +2470,46 @@ function renderOpeninfo(){
   let tq; v.addEventListener('input', e => { if(e.target.id !== 'oiq') return; clearTimeout(tq); tq = setTimeout(() => { OF.q = e.target.value; renderOpeninfo(); }, 150); });
 })();
 lazy('openinfo', renderOpeninfo);
+
+/* 나라예산(12/16 사업기획팀장 «나라예산한눈에 여기 사이트도 확인해서 정책레이더에 반영해줘»): 행정안전부 AI 정부 실험실의 「나라예산한눈에」에서
+   중앙부처 예산 설명자료 세부사업 가운데 이름에 우리 검색어가 든 것. 금액 단위 백만원 → 억원으로 보인다. 2027년은 정부안 설명자료다 */
+const BF = Object.assign({g:'', sort:'amt', min:'', q:''}, load('budget', {}));
+function renderBudget(){
+  const B = D.budget || {}; const ALL = B.items || [];
+  const eok = v => v == null ? '-' : (Math.abs(v) >= 100 ? (Math.round(v/10)/10).toLocaleString('ko-KR') + '억원' : v.toLocaleString('ko-KR') + '백만원');
+  const y = B.year || '2027';
+  $('#bgintro').innerHTML = ALL.length ? `행정안전부 AI 정부 실험실의 <a href="${esc(B.url||'https://budget.moislab.net/')}" target="_blank" rel="noopener">나라예산한눈에</a>에서 중앙부처 예산 설명자료의 세부사업 가운데 이름에 우리 검색어(<b class="num">${(B.kws||[]).length}</b>개)가 든 사업을 모았습니다. 기관 운영비·교부금·건설·국방 사업은 뺐습니다. <b>${esc(B.basis||'')}</b>. 사업명을 누르면 설명자료 원문(사업목적·내용·시행주체·연도별 예산)이 열립니다. 분야는 사업명으로 붙인 것이라 참고용입니다.${B.dataAt?` <span class="asof">자료 기준 ${esc(String(B.dataAt).slice(0,10))} · 마지막 확인 ${esc(B.checkedAt||'')}</span>`:''}` : '아직 모은 예산 자료가 없습니다.';
+  const q = BF.q.trim().toLowerCase();
+  const base0 = ALL.filter(x => (!BF.min || x.min === BF.min) && (!q || [x.title, x.min, x.bureau, x.team, (x.owner||[]).join(' '), x.purpose, x.content, (x.kws||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  const L = base0.filter(x => !BF.g || x.g === BF.g);
+  const sum = a => a.reduce((t, x) => t + (x.b27 || 0), 0);
+  const gs = GROUPS.filter(g => base0.some(x => x.g === g.id));
+  $('#bgsum').innerHTML = `<button type="button" data-bg="" aria-pressed="${!BF.g}"><b>${base0.length}</b><span>전체 · ${eok(sum(base0))}</span></button>` + gs.map(g => { const a = base0.filter(x => x.g === g.id); return `<button type="button" data-bg="${g.id}" aria-pressed="${BF.g===g.id}"><b>${a.length}</b><span><i class="dot" style="--c:${g.c}"></i>${esc(g.name)} · ${eok(sum(a))}</span></button>`; }).join('');
+  $('#bgsort').innerHTML = [['amt', y + ' 금액순'], ['up', '증가액순'], ['new', y.slice(2) + '년 새로 편성']].map(([k, l]) => `<button type="button" data-bs="${k}" aria-pressed="${BF.sort===k}">${l}</button>`).join('');
+  const mins = Object.entries(ALL.reduce((m, x) => (m[x.min] = (m[x.min]||0) + 1, m), {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([m]) => m);
+  if(BF.min && !mins.includes(BF.min)) mins.push(BF.min);
+  $('#bgmin').innerHTML = [['', '모든 부처']].concat(mins.map(m => [m, m.replace(/부$|위원회$/, '')])).map(([k, l]) => `<button type="button" data-bm="${esc(k)}" aria-pressed="${BF.min===k}">${esc(l)}</button>`).join('');
+  let S = L.slice();
+  if(BF.sort === 'up') S.sort((a, b) => (b.d || 0) - (a.d || 0)); else if(BF.sort === 'new') S = S.filter(x => x.b26 == null && x.b25 == null).sort((a, b) => (b.b27||0) - (a.b27||0)); else S.sort((a, b) => (b.b27||0) - (a.b27||0));
+  $('#bgcount').textContent = `${S.length}건`;
+  if(document.activeElement !== $('#bgq')) $('#bgq').value = BF.q;
+  const chg = x => x.b26 == null ? `<span>${x.b25 == null ? '2026 예산 없음(새로 편성·기금 이관 등)' : '2026 본예산 없음'}</span>` : `<span>2026 ${eok(x.b26)}</span><span class="${(x.d||0) >= 0 ? 'up' : 'dn'}">${(x.d||0) >= 0 ? '+' : '−'}${eok(Math.abs(x.d||0))}${x.rate != null ? ` (${x.rate > 0 ? '+' : ''}${x.rate}%)` : ''}</span>`;
+  $('#bglist').innerHTML = S.length ? S.slice(0, 300).map(x => { const g = GC[x.g] || {}; return `<article class="bgitem" style="--c:${g.c||'var(--line2)'}">
+      <div class="bt"><a href="https://budget.moislab.net/api/open?id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="tag"><span class="dot" style="--c:${g.c||'var(--ink3)'}"></span>${esc(g.name||'')}</span></div>
+      <div class="amt"><span>${esc(y)} 정부안 <b>${eok(x.b27)}</b></span>${chg(x)}</div>
+      <span class="oimeta">${esc(x.min||'')}${x.bureau?' · '+esc(x.bureau):''}${x.team?' · '+esc(x.team):''}${(x.owner||[]).length?' · 시행 '+esc(x.owner.join(', ')):''}</span>
+      ${x.purpose||x.content?`<p class="bd">${x.purpose?'<b>목적</b> '+esc(String(x.purpose).slice(0,160)):''}${x.purpose&&x.content?'<br>':''}${x.content?'<b>내용</b> '+esc(String(x.content).slice(0,200)):''}</p>`:''}
+      <div class="pk">${(x.kws||[]).map(k => `<span class="tag kw">${esc(k)}</span>`).join('')}</div>
+    </article>`; }).join('') + (S.length > 300 ? '<p class="pempty">300건까지만 보입니다. 분야·부처·검색어로 좁혀 보세요.</p>' : '') : '<p class="pempty">조건에 맞는 사업이 없습니다.</p>';
+}
+(() => {
+  const v = document.getElementById('v-budget'); if(!v) return;
+  v.addEventListener('click', e => { const b = e.target.closest('[data-bg],[data-bs],[data-bm]'); if(!b) return;
+    if(b.dataset.bg !== undefined) BF.g = b.dataset.bg; else if(b.dataset.bs !== undefined) BF.sort = b.dataset.bs; else BF.min = b.dataset.bm;
+    store('budget', {g:BF.g, sort:BF.sort, min:BF.min}); renderBudget(); });
+  let tq; v.addEventListener('input', e => { if(e.target.id !== 'bgq') return; clearTimeout(tq); tq = setTimeout(() => { BF.q = e.target.value; renderBudget(); }, 150); });
+})();
+lazy('budget', renderBudget);
 lazy('overview', renderSince); lazy('overview', renderBoard); lazy('overview', renderInsights); lazy('overview', renderNewFound); lazy('overview', renderHeat); lazy('overview', renderNews);
 lazy('g2b', renderPipe); lazy('pub', renderEx); lazy('mine', renderMine); lazy('rnd', renderPrograms); lazy('catalog', initCatalog); lazy('links', initLinks);
 lazy('timeline', renderTimeline); lazy('ways1', renderWays1); lazy('sources', renderSources);

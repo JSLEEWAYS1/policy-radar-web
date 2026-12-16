@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;650;750&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="radar.css?v=b9c759cb">
-<link rel="stylesheet" href="app.css?v=b9c759cb">
+<link rel="stylesheet" href="radar.css?v=efb200d9">
+<link rel="stylesheet" href="app.css?v=efb200d9">
 </head>
 <body>
 
@@ -150,6 +150,7 @@
     <button class="tab" role="tab" data-tab="track" id="t-track">수행 실적</button>
     <button class="tab" role="tab" data-tab="idea" id="t-idea">아이디어 검증</button>
     <button class="tab" role="tab" data-tab="catalog" id="t-catalog">정책 카탈로그</button>
+    <button class="tab" role="tab" data-tab="budget" id="t-budget">나라예산</button>
     <button class="tab" role="tab" data-tab="links" id="t-links">정책 연계도</button>
     <button class="tab" role="tab" data-tab="timeline" id="t-timeline">타임라인</button>
     <button class="tab" role="tab" data-tab="press" id="t-press">최신 뉴스</button>
@@ -265,6 +266,17 @@
     <div class="chips" id="oichips" role="group" aria-label="제품"></div>
   </div>
   <div class="pnews" id="oilist"></div>
+</section>
+
+<section class="view" id="v-budget" data-view="budget" hidden>
+  <div class="sec-head"><h2>나라예산 — 우리 분야 세부사업 예산</h2>
+    <p class="muted" id="bgintro"></p></div>
+  <div class="panel oifilt">
+    <div class="oisum" id="bgsum" role="group" aria-label="분야"></div>
+    <div class="frow"><div class="seg" id="bgsort" role="group" aria-label="정렬"></div><div class="seg" id="bgmin" role="group" aria-label="부처"></div>
+      <input class="search" id="bgq" type="search" placeholder="사업명·부처·시행주체·내용 검색" maxlength="40" aria-label="나라예산 검색"><span class="count" id="bgcount"></span></div>
+  </div>
+  <div class="bglist" id="bglist"></div>
 </section>
 
 <section class="view" id="v-rnd" data-view="rnd" hidden>
@@ -433,8 +445,8 @@
   </div>
 </div>
 
-<script src="config.js?v=b9c759cb"></script>
-<script src="radar.js?v=b9c759cb"></script>
-<script type="module" src="app.js?v=b9c759cb"></script>
+<script src="config.js?v=efb200d9"></script>
+<script src="radar.js?v=efb200d9"></script>
+<script type="module" src="app.js?v=efb200d9"></script>
 </body>
 </html>
