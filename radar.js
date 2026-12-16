@@ -11,7 +11,8 @@ const GROUPS = [
   {id:'twin', name:'디지털트윈·공간정보', c:'var(--g-twin)'},
   {id:'air', name:'위성·우주', c:'var(--g-air)'},
   {id:'ai', name:'AI·데이터·로봇', c:'var(--g-ai)'},
-  {id:'base', name:'국토·건설·재난', c:'var(--g-base)'}
+  {id:'base', name:'국토·건설·재난', c:'var(--g-base)'},
+  {id:'sea', name:'해양·항만', c:'var(--g-sea)'}   // 12/16 해수부 스마트항만·항만 자율주행
 ];
 const GC = Object.fromEntries(GROUPS.map(g=>[g.id,g]));
 const LEVELS = ['최상위','부문기본계획','법·제도','분야전략·로드맵','예산·사업'];

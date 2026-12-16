@@ -5,7 +5,7 @@
   --ink:#142029; --ink2:#3a4954; --ink3:#64737e; --line:#dde3e7; --line2:#c6cfd5;
   --mark:#c2410c; --mark-soft:#fcede4; --mark-ink:#9a3412;
   --contour:rgba(20,32,41,.06);
-  --g-gov:#34485a; --g-mob:#2b62c4; --g-its:#0b8576; --g-city:#6d48c9; --g-twin:#a86b12; --g-air:#c03a78; --g-ai:#4f7a12; --g-base:#5f6f7c;
+  --g-gov:#34485a; --g-mob:#2b62c4; --g-its:#0b8576; --g-city:#6d48c9; --g-twin:#a86b12; --g-air:#c03a78; --g-ai:#4f7a12; --g-base:#5f6f7c; --g-sea:#1e2a8f;
   --ok:#157f3d; --warn:#a15c07; --new:#5f6f7c; --pre:#4338ca; --pre-soft:#eceefe; --plan:#0f766e; --plan-soft:#e0f3f0; --rnd:#6d48c9;
   --shadow:0 1px 2px rgba(20,32,41,.05),0 6px 18px rgba(20,32,41,.04);
   --f-display:"Hahmlet","Noto Serif KR","Apple SD Gothic Neo",serif;
@@ -18,7 +18,7 @@
   --ink:#e4ebef; --ink2:#aab7c0; --ink3:#83939e; --line:#24323b; --line2:#33444f;
   --mark:#fb8a4c; --mark-soft:#3a2014; --mark-ink:#ffb48a;
   --contour:rgba(228,235,239,.05);
-  --g-gov:#b3c4d2; --g-mob:#6f9df0; --g-its:#3cc2b0; --g-city:#b49cf5; --g-twin:#e0a548; --g-air:#ef7aae; --g-ai:#9cc54f; --g-base:#97a8b5;
+  --g-gov:#b3c4d2; --g-mob:#6f9df0; --g-its:#3cc2b0; --g-city:#b49cf5; --g-twin:#e0a548; --g-air:#ef7aae; --g-ai:#9cc54f; --g-base:#97a8b5; --g-sea:#6678ff;
   --ok:#5bcb8a; --warn:#e0a548; --new:#97a8b5; --pre:#a5b4fc; --pre-soft:#1b2247; --plan:#4fd1bd; --plan-soft:#0f2a27; --rnd:#b49cf5;
   --shadow:none; color-scheme:dark}}
 :root[data-theme="dark"]{
@@ -26,7 +26,7 @@
   --ink:#e4ebef; --ink2:#aab7c0; --ink3:#83939e; --line:#24323b; --line2:#33444f;
   --mark:#fb8a4c; --mark-soft:#3a2014; --mark-ink:#ffb48a;
   --contour:rgba(228,235,239,.05);
-  --g-gov:#b3c4d2; --g-mob:#6f9df0; --g-its:#3cc2b0; --g-city:#b49cf5; --g-twin:#e0a548; --g-air:#ef7aae; --g-ai:#9cc54f; --g-base:#97a8b5;
+  --g-gov:#b3c4d2; --g-mob:#6f9df0; --g-its:#3cc2b0; --g-city:#b49cf5; --g-twin:#e0a548; --g-air:#ef7aae; --g-ai:#9cc54f; --g-base:#97a8b5; --g-sea:#6678ff;
   --ok:#5bcb8a; --warn:#e0a548; --new:#97a8b5; --pre:#a5b4fc; --pre-soft:#1b2247; --plan:#4fd1bd; --plan-soft:#0f2a27; --rnd:#b49cf5;
   --shadow:none; color-scheme:dark}
 
