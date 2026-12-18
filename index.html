@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;650;750&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="radar.css?v=efb200d9">
-<link rel="stylesheet" href="app.css?v=efb200d9">
+<link rel="stylesheet" href="radar.css?v=6d773197">
+<link rel="stylesheet" href="app.css?v=6d773197">
 </head>
 <body>
 
@@ -272,11 +272,25 @@
   <div class="sec-head"><h2>나라예산 — 우리 분야 세부사업 예산</h2>
     <p class="muted" id="bgintro"></p></div>
   <div class="panel oifilt">
+    <div class="frow"><div class="seg" id="bgsrc" role="group" aria-label="예산 구분" hidden></div></div>
     <div class="oisum" id="bgsum" role="group" aria-label="분야"></div>
     <div class="frow"><div class="seg" id="bgsort" role="group" aria-label="정렬"></div><div class="seg" id="bgmin" role="group" aria-label="부처"></div>
       <input class="search" id="bgq" type="search" placeholder="사업명·부처·시행주체·내용 검색" maxlength="40" aria-label="나라예산 검색"><span class="count" id="bgcount"></span></div>
+    <div class="frow"><div class="seg" id="bgview" role="group" aria-label="보기"><button type="button" data-bv="list">세부사업 목록</button><button type="button" data-bv="map">사업기회 연계 구조도</button></div></div>
   </div>
   <div class="bglist" id="bglist"></div>
+  <div id="bgmapwrap" hidden>
+    <p class="small muted" id="bgmapintro"></p>
+    <div class="legend"><span><i class="mb"></i>부처 → 세부사업</span><span><i class="k-g2b"></i>나라장터 사업</span><span><i class="k-ex"></i>기타 공공사업(한국도로공사)</span><span><i class="k-rnd"></i>연구개발·기업지원</span><span>굵을수록 연결 근거가 많음</span></div>
+    <div class="lmap-wrap">
+      <div class="lmap bmap" id="bmap"><svg class="edges" id="bedges" aria-hidden="true"></svg>
+        <div class="lcol" id="bcol1"></div>
+        <div class="lcol" id="bcol2"></div>
+        <div class="lcol" id="bcol3"></div>
+      </div>
+      <aside class="panel detail" id="bdetail"></aside>
+    </div>
+  </div>
 </section>
 
 <section class="view" id="v-rnd" data-view="rnd" hidden>
@@ -445,8 +459,8 @@
   </div>
 </div>
 
-<script src="config.js?v=efb200d9"></script>
-<script src="radar.js?v=efb200d9"></script>
-<script type="module" src="app.js?v=efb200d9"></script>
+<script src="config.js?v=6d773197"></script>
+<script src="radar.js?v=6d773197"></script>
+<script type="module" src="app.js?v=6d773197"></script>
 </body>
 </html>

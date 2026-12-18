@@ -1481,7 +1481,7 @@ $('#kpis').innerHTML = [
 ].map(([v,l,c,t,pp])=>`<button type="button" class="kpi ${c||''}" data-tabgo="${t}"${pp?` data-pipego="${pp}"`:''}><b>${v}</b><span><i class="dot" style="--c:${({hot:'var(--ok)',pre:'var(--pre)',plan:'var(--plan)',rnd:'var(--rnd)'})[c]||'var(--ink3)'}"></i>${l}</span></button>`).join('');
 const NEWS = ((D.news||{}).items||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 const _d7 = new Date(Date.now() + 9*3600e3 - 7*864e5).toISOString().slice(0,10);
-[['openinfo', ((D.openinfo||{}).items||[]).filter(x=>x.sig==='order' && String(x.date) >= _d7).length], ['press', NEWS.filter(x=>String(x.date) >= _d7).length], ['g2b', nPlanItems + nPreItems + nBidItems], ['pub', exLive().length], ['rnd', PRG.length], ['catalog', P.length], ['budget', ((D.budget||{}).items||[]).length]].forEach(([t, n]) => { const b = document.getElementById('t-' + t); if(b) b.insertAdjacentHTML('beforeend', `<span class="n">${n}</span>`); });
+[['openinfo', ((D.openinfo||{}).items||[]).filter(x=>x.sig==='order' && String(x.date) >= _d7).length], ['press', NEWS.filter(x=>String(x.date) >= _d7).length], ['g2b', nPlanItems + nPreItems + nBidItems], ['pub', exLive().length], ['rnd', PRG.length], ['catalog', P.length], ['budget', ((D.budget||{}).items||[]).length + (((D.budget||{}).local||{}).items||[]).length]].forEach(([t, n]) => { const b = document.getElementById('t-' + t); if(b) b.insertAdjacentHTML('beforeend', `<span class="n">${n}</span>`); });
 
 /* tabs */
 const TABS = ['overview','press','g2b','pub','mine','trend','rnd','openinfo','ways1','track','idea','catalog','budget','links','timeline','sources'];
@@ -2473,40 +2473,306 @@ lazy('openinfo', renderOpeninfo);
 
 /* 나라예산(12/16 사업기획팀장 «나라예산한눈에 여기 사이트도 확인해서 정책레이더에 반영해줘»): 행정안전부 AI 정부 실험실의 「나라예산한눈에」에서
    중앙부처 예산 설명자료 세부사업 가운데 이름에 우리 검색어가 든 것. 금액 단위 백만원 → 억원으로 보인다. 2027년은 정부안 설명자료다 */
-const BF = Object.assign({g:'', sort:'amt', min:'', q:''}, load('budget', {}));
+const BF = Object.assign({g:'', sort:'amt', min:'', reg:'', q:'', view:'list', src:'central'}, load('budget', {}));
+const bfSave = () => store('budget', {g:BF.g, sort:BF.sort, min:BF.min, reg:BF.reg, view:BF.view, src:BF.src});
+// 예산 탭만의 분야: 중기부 일반 기업지원(수출·창업·R&D) — 정책 분야(GROUPS)에 없는 것
+const BGS = GROUPS.concat([{id:'sme', name:'중소기업 지원(중기부)', c:'var(--rnd)'}]); const BGC = Object.fromEntries(BGS.map(g => [g.id, g]));
+const beok = v => v == null ? '-' : (Math.abs(v) >= 100 ? (Math.round(v/10)/10).toLocaleString('ko-KR') + '억원' : v.toLocaleString('ko-KR') + '백만원');
+/* 중앙부처(나라예산한눈에, 다음 해 정부안)와 지방자치단체(지방재정365, 올해 예산현액)를 같은 틀로 다룬다
+   12/16 사업기획팀장 «중기부랑 기초지자체 나라예산도 추가되어야지» */
+const BLOC = () => (D.budget || {}).local || {};
+const isLoc = () => BF.src === 'local' && (BLOC().items || []).length > 0;
+const bItems = () => isLoc() ? (BLOC().items || []) : ((D.budget || {}).items || []);
+const bAmt = x => x.amt != null ? x.amt : x.b27;
+const bKey = x => x.lgName != null ? x.region : x.min;   // 구조도 첫 칸: 부처 / 시도
+const bMatchQ = (x, q) => !q || [x.title, x.min, x.bureau, x.team, (x.owner||[]).join(' '), x.purpose, x.content, x.region, x.lgName, x.acct, x.field, x.sector, (x.kws||[]).join(' ')].join(' ').toLowerCase().includes(q);
+let BIDX = null;
+const BLx = id => { if(!BIDX){ BIDX = {}; ((D.budget||{}).items||[]).concat(BLOC().items||[]).forEach(b => BIDX[b.id] = b); } return BIDX[id] || {}; };
 function renderBudget(){
-  const B = D.budget || {}; const ALL = B.items || [];
-  const eok = v => v == null ? '-' : (Math.abs(v) >= 100 ? (Math.round(v/10)/10).toLocaleString('ko-KR') + '억원' : v.toLocaleString('ko-KR') + '백만원');
-  const y = B.year || '2027';
-  $('#bgintro').innerHTML = ALL.length ? `행정안전부 AI 정부 실험실의 <a href="${esc(B.url||'https://budget.moislab.net/')}" target="_blank" rel="noopener">나라예산한눈에</a>에서 중앙부처 예산 설명자료의 세부사업 가운데 이름에 우리 검색어(<b class="num">${(B.kws||[]).length}</b>개)가 든 사업을 모았습니다. 기관 운영비·교부금·건설·국방 사업은 뺐습니다. <b>${esc(B.basis||'')}</b>. 사업명을 누르면 설명자료 원문(사업목적·내용·시행주체·연도별 예산)이 열립니다. 분야는 사업명으로 붙인 것이라 참고용입니다.${B.dataAt?` <span class="asof">자료 기준 ${esc(String(B.dataAt).slice(0,10))} · 마지막 확인 ${esc(B.checkedAt||'')}</span>`:''}` : '아직 모은 예산 자료가 없습니다.';
+  const B = D.budget || {}, LO = BLOC(), loc = isLoc(), ALL = bItems();
+  const y = loc ? (LO.year || '') : (B.year || '2027');
+  if(!(LO.items||[]).length) BF.src = 'central';
+  $('#bgsrc').innerHTML = (LO.items||[]).length ? [['central', `중앙부처 · ${B.year||'2027'} 정부안`, (B.items||[]).length], ['local', `지방자치단체 · ${LO.year||''} 예산`, (LO.items||[]).length]].map(([k, l, n]) => `<button type="button" data-bsrc="${k}" aria-pressed="${BF.src===k}">${esc(l)} <span class="mono small">${n}</span></button>`).join('') : '';
+  $('#bgsrc').hidden = !(LO.items||[]).length;
+  $('#bgintro').innerHTML = loc
+    ? `행정안전부 <a href="${esc(LO.url||'https://www.lofin365.go.kr/')}" target="_blank" rel="noopener">지방재정365</a>의 「세부사업별 세출현황」에서 광역 본청·시군구가 올해 편성해 집행 중인 세부사업 가운데 이름에 우리 낱말(<b class="num">${(LO.kws||[]).length}</b>개)이 든 1억원 이상 사업을 전국에서 모았습니다. 시설 공사·인건비·행사·교육 사업은 뺐습니다. <b>${esc(LO.basis||'')}</b>. 재원(국비·시도비·시군구비)을 보면 중앙부처 보조사업인지 자체 사업인지 알 수 있습니다. 분야는 사업명으로 붙인 것이라 참고용입니다.${LO.asOf?` <span class="asof">집행 기준 ${esc(LO.asOf)} · 마지막 확인 ${esc(LO.checkedAt||'')}</span>`:''}`
+    : (ALL.length ? `행정안전부 AI 정부 실험실의 <a href="${esc(B.url||'https://budget.moislab.net/')}" target="_blank" rel="noopener">나라예산한눈에</a>에서 중앙부처 예산 설명자료의 세부사업 가운데 이름에 우리 검색어(<b class="num">${(B.kws||[]).length}</b>개)가 든 사업과, 웨이즈원이 직접 신청할 수 있는 중소벤처기업부의 R&D·수출·창업·지역기업 지원 세부사업을 모았습니다. 기관 운영비·교부금·융자·건설·국방 사업은 뺐습니다. <b>${esc(B.basis||'')}</b>. 사업명을 누르면 설명자료 원문(사업목적·내용·시행주체·연도별 예산)이 열립니다. 분야는 사업명으로 붙인 것이라 참고용입니다.${B.dataAt?` <span class="asof">자료 기준 ${esc(String(B.dataAt).slice(0,10))} · 마지막 확인 ${esc(B.checkedAt||'')}</span>`:''}${(LO.items||[]).length ? ' 지방자치단체 예산은 위의 «지방자치단체»를 누르세요.' : ''}` : '아직 모은 예산 자료가 없습니다.');
   const q = BF.q.trim().toLowerCase();
-  const base0 = ALL.filter(x => (!BF.min || x.min === BF.min) && (!q || [x.title, x.min, x.bureau, x.team, (x.owner||[]).join(' '), x.purpose, x.content, (x.kws||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  const kf = loc ? (x => !BF.reg || x.region === BF.reg) : (x => !BF.min || x.min === BF.min);
+  const base0 = ALL.filter(x => kf(x) && bMatchQ(x, q));
   const L = base0.filter(x => !BF.g || x.g === BF.g);
-  const sum = a => a.reduce((t, x) => t + (x.b27 || 0), 0);
-  const gs = GROUPS.filter(g => base0.some(x => x.g === g.id));
-  $('#bgsum').innerHTML = `<button type="button" data-bg="" aria-pressed="${!BF.g}"><b>${base0.length}</b><span>전체 · ${eok(sum(base0))}</span></button>` + gs.map(g => { const a = base0.filter(x => x.g === g.id); return `<button type="button" data-bg="${g.id}" aria-pressed="${BF.g===g.id}"><b>${a.length}</b><span><i class="dot" style="--c:${g.c}"></i>${esc(g.name)} · ${eok(sum(a))}</span></button>`; }).join('');
-  $('#bgsort').innerHTML = [['amt', y + ' 금액순'], ['up', '증가액순'], ['new', y.slice(2) + '년 새로 편성']].map(([k, l]) => `<button type="button" data-bs="${k}" aria-pressed="${BF.sort===k}">${l}</button>`).join('');
-  const mins = Object.entries(ALL.reduce((m, x) => (m[x.min] = (m[x.min]||0) + 1, m), {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([m]) => m);
-  if(BF.min && !mins.includes(BF.min)) mins.push(BF.min);
-  $('#bgmin').innerHTML = [['', '모든 부처']].concat(mins.map(m => [m, m.replace(/부$|위원회$/, '')])).map(([k, l]) => `<button type="button" data-bm="${esc(k)}" aria-pressed="${BF.min===k}">${esc(l)}</button>`).join('');
+  const sum = a => a.reduce((t, x) => t + (bAmt(x) || 0), 0);
+  const gs = BGS.filter(g => base0.some(x => x.g === g.id));
+  $('#bgsum').innerHTML = `<button type="button" data-bg="" aria-pressed="${!BF.g}"><b>${base0.length}</b><span>전체 · ${beok(sum(base0))}</span></button>` + gs.map(g => { const a = base0.filter(x => x.g === g.id); return `<button type="button" data-bg="${g.id}" aria-pressed="${BF.g===g.id}"><b>${a.length}</b><span><i class="dot" style="--c:${g.c}"></i>${esc(g.name)} · ${beok(sum(a))}</span></button>`; }).join('');
+  const SORTS = loc ? [['amt', y + ' 예산현액순'], ['nat', '국비 보조 큰 순'], ['own', '자체 재원 큰 순']] : [['amt', y + ' 금액순'], ['up', '증가액순'], ['new', y.slice(2) + '년 새로 편성']];
+  if(!SORTS.some(s => s[0] === BF.sort)) BF.sort = 'amt';
+  $('#bgsort').innerHTML = SORTS.map(([k, l]) => `<button type="button" data-bs="${k}" aria-pressed="${BF.sort===k}">${l}</button>`).join('');
+  if(loc){
+    const regs = Object.entries(ALL.reduce((m, x) => (m[x.region] = (m[x.region]||0) + 1, m), {})).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m]) => m);
+    if(BF.reg && !regs.includes(BF.reg)) regs.push(BF.reg);
+    $('#bgmin').innerHTML = [['', '모든 시도']].concat(regs.map(m => [m, m])).map(([k, l]) => `<button type="button" data-breg="${esc(k)}" aria-pressed="${BF.reg===k}">${esc(l)}</button>`).join('');
+  } else {
+    const mins = Object.entries(ALL.reduce((m, x) => (m[x.min] = (m[x.min]||0) + 1, m), {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([m]) => m);
+    if(BF.min && !mins.includes(BF.min)) mins.push(BF.min);
+    $('#bgmin').innerHTML = [['', '모든 부처']].concat(mins.map(m => [m, m.replace(/부$|위원회$/, '')])).map(([k, l]) => `<button type="button" data-bm="${esc(k)}" aria-pressed="${BF.min===k}">${esc(l)}</button>`).join('');
+  }
   let S = L.slice();
-  if(BF.sort === 'up') S.sort((a, b) => (b.d || 0) - (a.d || 0)); else if(BF.sort === 'new') S = S.filter(x => x.b26 == null && x.b25 == null).sort((a, b) => (b.b27||0) - (a.b27||0)); else S.sort((a, b) => (b.b27||0) - (a.b27||0));
+  if(loc){
+    if(BF.sort === 'nat') S = S.filter(x => x.nat > 0).sort((a, b) => b.nat - a.nat); else if(BF.sort === 'own') S.sort((a, b) => (b.amt - b.nat) - (a.amt - a.nat)); else S.sort((a, b) => b.amt - a.amt);
+  } else if(BF.sort === 'up') S.sort((a, b) => (b.d || 0) - (a.d || 0)); else if(BF.sort === 'new') S = S.filter(x => x.b26 == null && x.b25 == null).sort((a, b) => (b.b27||0) - (a.b27||0)); else S.sort((a, b) => (b.b27||0) - (a.b27||0));
   $('#bgcount').textContent = `${S.length}건`;
   if(document.activeElement !== $('#bgq')) $('#bgq').value = BF.q;
-  const chg = x => x.b26 == null ? `<span>${x.b25 == null ? '2026 예산 없음(새로 편성·기금 이관 등)' : '2026 본예산 없음'}</span>` : `<span>2026 ${eok(x.b26)}</span><span class="${(x.d||0) >= 0 ? 'up' : 'dn'}">${(x.d||0) >= 0 ? '+' : '−'}${eok(Math.abs(x.d||0))}${x.rate != null ? ` (${x.rate > 0 ? '+' : ''}${x.rate}%)` : ''}</span>`;
-  $('#bglist').innerHTML = S.length ? S.slice(0, 300).map(x => { const g = GC[x.g] || {}; return `<article class="bgitem" style="--c:${g.c||'var(--line2)'}">
+  const chg = x => x.b26 == null ? `<span>${x.b25 == null ? '2026 예산 없음(새로 편성·기금 이관 등)' : '2026 본예산 없음'}</span>` : `<span>2026 ${beok(x.b26)}</span><span class="${(x.d||0) >= 0 ? 'up' : 'dn'}">${(x.d||0) >= 0 ? '+' : '−'}${beok(Math.abs(x.d||0))}${x.rate != null ? ` (${x.rate > 0 ? '+' : ''}${x.rate}%)` : ''}</span>`;
+  const fund = x => [['국비', x.nat], ['시도비', x.sido], ['시군구비', x.sgg], ['기타', x.etc]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${beok(v)}`).join(' · ');
+  const card = loc
+    ? x => { const g = BGC[x.g] || {}; return `<article class="bgitem" style="--c:${g.c||'var(--line2)'}">
+      <div class="bt"><b>${esc(x.title)}</b><span class="tag"><span class="dot" style="--c:${g.c||'var(--ink3)'}"></span>${esc(g.name||'')}</span>${x.nat > 0 ? '<span class="tag">국고 보조</span>' : ''}</div>
+      <div class="amt"><span>${esc(y)} 예산현액 <b>${beok(x.amt)}</b></span><span>${fund(x)}</span>${x.amt ? `<span>집행 ${Math.round(x.spent / x.amt * 100)}%</span>` : ''}</div>
+      <span class="oimeta"><b>${esc(x.lgName||'')}</b>${x.lg && x.lg !== '본청' ? ' (' + esc(x.region) + ')' : ''} · ${esc(x.acct||'')}${x.field ? ' · ' + esc(x.field) : ''}${x.sector ? ' · ' + esc(x.sector) : ''}</span>
+      <div class="pk">${(x.kws||[]).map(k => `<span class="tag kw">${esc(k)}</span>`).join('')}</div>
+      ${blLine(x)}
+    </article>`; }
+    : x => { const g = BGC[x.g] || {}; return `<article class="bgitem" style="--c:${g.c||'var(--line2)'}">
       <div class="bt"><a href="https://budget.moislab.net/api/open?id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="tag"><span class="dot" style="--c:${g.c||'var(--ink3)'}"></span>${esc(g.name||'')}</span></div>
-      <div class="amt"><span>${esc(y)} 정부안 <b>${eok(x.b27)}</b></span>${chg(x)}</div>
+      <div class="amt"><span>${esc(y)} 정부안 <b>${beok(x.b27)}</b></span>${chg(x)}</div>
       <span class="oimeta">${esc(x.min||'')}${x.bureau?' · '+esc(x.bureau):''}${x.team?' · '+esc(x.team):''}${(x.owner||[]).length?' · 시행 '+esc(x.owner.join(', ')):''}</span>
       ${x.purpose||x.content?`<p class="bd">${x.purpose?'<b>목적</b> '+esc(String(x.purpose).slice(0,160)):''}${x.purpose&&x.content?'<br>':''}${x.content?'<b>내용</b> '+esc(String(x.content).slice(0,200)):''}</p>`:''}
-      <div class="pk">${(x.kws||[]).map(k => `<span class="tag kw">${esc(k)}</span>`).join('')}</div>
-    </article>`; }).join('') + (S.length > 300 ? '<p class="pempty">300건까지만 보입니다. 분야·부처·검색어로 좁혀 보세요.</p>' : '') : '<p class="pempty">조건에 맞는 사업이 없습니다.</p>';
+      <div class="pk">${(x.kws||[]).filter(k => k !== '부처 전체').map(k => `<span class="tag kw">${esc(k)}</span>`).join('')}</div>
+      ${blLine(x)}
+    </article>`; };
+  $('#bglist').innerHTML = S.length ? S.slice(0, 300).map(card).join('') + (S.length > 300 ? `<p class="pempty">300건까지만 보입니다. 분야·${loc ? '시도' : '부처'}·검색어로 좁혀 보세요.</p>` : '') : '<p class="pempty">조건에 맞는 사업이 없습니다.</p>';
+  // 보기 전환: 세부사업 목록 ↔ 사업기회 연계 구조도
+  const isMap = BF.view === 'map';
+  $$('#bgview [data-bv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bv === (isMap ? 'map' : 'list'))));
+  $('#bglist').hidden = isMap; $('#bgmapwrap').hidden = !isMap; $('#bgsort').hidden = isMap;
+  if(isMap){ renderBudgetMap(); $('#bgcount').textContent = `연결 ${bmapData().E.length}개`; }
+}
+// 목록 카드에 «이 세부사업과 이어진 사업기회» 한 줄(구조도와 같은 계산)
+function blLine(x){
+  let L = []; try { const {edges, ND} = x.lgName != null ? localLinks() : budgetLinks(); L = edges.filter(e => e.from === x.id).map(e => ND[e.to]); } catch(e){ console.error(e); return ''; }
+  if(!L.length) return '';
+  const c = k => L.filter(n => n.kind === k).length;
+  return `<p class="bl">이어진 사업기회 — ${['g2b', 'ex', 'rnd'].filter(c).map(k => `${esc(BLK[k].name.replace(/ — .*/, ''))} <b class="num">${c(k)}</b>`).join(' · ')} <button type="button" class="linkish" data-bgfocus="${esc(x.id)}">구조도에서 보기 →</button></p>`;
+}
+/* 나라예산 ↔ 사업기회 연계 구조도(12/17 사업기획팀장 «나라예산에 나와있는 사업별 예산이 사업기회(나라장터, 기타공공사업, 연구개발/기업지원)과 연계된 구조도도 표출해줘»)
+   부처 → 예산 세부사업 → 사업기회. 사업기회는 하루에도 여러 번 바뀌므로 연결은 이 화면이 그때그때 계산한다.
+   점수: 세부사업 이름과 사업기회(주제·진행 공고) 이름에 함께 든 낱말(드문 낱말일수록 무겁고, «교통·데이터·AI»처럼 넓은 낱말은 다른 근거가 있을 때만 보탬),
+   이름 조각이 통째로 같으면 크게 더함, 같은 부처(연구개발·기업지원 공고는 같은 부처 예산만), 시행주체(지자체 보조 ↔ 지자체 발주, 한국도로공사).
+   사업기회마다 점수가 가장 높은 세부사업만 잇는다(나라장터 4·기타 공공 2·연구개발 3). 사람이 확인한 연결이 아니므로 참고용이다.
+   지자체 예산은 «같은 자치단체가 낸 진행 공고»가 있을 때만 잇는다(시도 → 지자체 세부사업 → 나라장터 사업) */
+const BLNORM = s => String(s||'').replace(/\s+/g,'').toLowerCase();
+const BL_EXTRA = ['통행료','톨링','터널','교통정보','교통신호','신호','도로','교통','공간정보','지도','GIS','데이터','디지털트윈','스마트도시','스마트시티','자율주행','DRT','민원','행정','재난','안전','수출','해외','전시','창업','기술개발','R&D','실증','품질','소프트웨어','지식재산','로봇','제조','하역','미래차','자동차','AI','인공지능','관제','영상','CCTV','보행','횡단보도','입지','산업단지','지하','통합센터','버스','BIS','ITS','C-ITS','정밀','측량','위성','항만','모빌리티','스마트공장','바우처','벤처','기술사업화','글로벌','지역특화','규제자유특구','빅데이터','에이전트','교통정보센터','버스정보','주차','통합관제','도시통합','도로대장','지하시설물','수요응답','교통약자','스마트교차로','신호체계','지능형교통','데이터허브'];
+const BL_WEAK = new Set(['교통','도로','데이터','행정','안전','전시','해외','지도','정밀','영상','품질','입지','기술개발','r&d','실증','ai','인공지능','ax','중소기업','플랫폼','소프트웨어','관제','신호','버스','위성','모빌리티','자동차','글로벌','빅데이터','지하','제조','창업']);
+const blTerms = () => [...new Set([...((D.budget||{}).kws||[]), ...(BLOC().kws||[]), ...BL_EXTRA].map(BLNORM))].filter(t => t.length >= 2);
+const blShow = t => ((D.budget||{}).kws||[]).concat(BLOC().kws||[], BL_EXTRA).find(k => BLNORM(k) === t) || t;
+let BLC = null, BLL = null;
+function blNodes(){
+  const PI = Object.fromEntries((D.policies||[]).map(p => [p.id, p]));
+  const LOCAL = /지자체|지방자치|광역|기초|특별시|광역시|[가-힣]{1,4}(시|군|구)(?=$|[\s,·(])|경기|강원|충북|충남|전북|전남|경북|경남|제주|세종/;
+  const nodes = [];
+  (D.opportunities||[]).filter(o => !isDiscarded(o)).forEach(o => {
+    const it = items(o), live = it.filter(itemLive);
+    const pol = (o.policies||[]).map(id => PI[id]).filter(Boolean);
+    nodes.push({kind: 'g2b', id: 'o:' + o.id, ref: o.id, title: o.title, sub: live.length ? `진행 공고 ${live.length}건` : '중장기 기회(진행 공고 없음)', live,
+      docs: [o.title].concat((live.length ? live : it).map(x => x.title)), mins: pol.map(p => p.ministry || ''), groups: new Set(pol.map(p => p.group)), local: LOCAL.test(o.buyer || '')});
+  });
+  exLive().forEach(g => nodes.push({kind: 'ex', id: 'e:' + g.key, ref: g.key, g, title: String(g.title||'').replace(/^(\[[^\]]*\]\s*)+/, ''), sub: '한국도로공사' + (g.dept ? ' ' + g.dept : ''),
+    docs: [g.title], mins: ['국토교통부'], groups: new Set(), local: false}));
+  PRG.forEach(x => nodes.push({kind: 'rnd', id: 'r:' + x.id, ref: x.id, x, title: x.title, sub: [x.ministry, x.agency].filter(Boolean).join(' · '),
+    docs: [x.title], mins: [x.ministry || ''], groups: new Set(), local: false, agency: x.agency || ''}));
+  return nodes;
+}
+function budgetLinks(){
+  if(BLC) return BLC;
+  const B = ((D.budget||{}).items||[]), norm = BLNORM, terms = blTerms(), WEAK = BL_WEAK;
+  const STOP = /^(\d.*|사업|지원|지원사업|용역|구축|운영|유지관리|유지보수|고도화|개발|시스템|플랫폼|통합|관리|기반|조성|확대|추진|참가기업|모집|공고|신규지원|과제|분야|기술|서비스|위한|사업단|국제입찰|긴급|재공고|본부|구축사업|운영사업|유지관리용역|용역사업|기술개발|실증사업|연구개발|중소기업|스마트|디지털|과기정통부|국토교통부|국토부|행안부|행정안전부|산업부|산업통상부|해수부|해양수산부|중기부|중소벤처기업부|기재부|과학기술정보통신부)$/;
+  const toks = s => [...new Set(String(s||'').toLowerCase().split(/[\s·ㆍ,()\[\]「」『』<>“”"'\/~\-_:;|+.]+/).map(t => t.replace(/(의|을|를|에|와|과|으로|로|및)$/,'')).filter(t => t.length >= 4 && !STOP.test(t)))];
+  const NOLINK = /인력양성|아카데미|academy|교육|위원회|운영지원|기본경비/i;
+  const btext = b => norm([b.title, b.prog, b.unit].join(' '));
+  const MINAB = {'국토부': '국토교통부', '산업부': '산업통상부', '과기정통부': '과학기술정보통신부', '해수부': '해양수산부', '중기부': '중소벤처기업부', '행안부': '행정안전부', '기후부': '기후에너지환경부'};
+  const effMin = b => { const m = String(b.title||'').match(/\((국토부|산업부|과기정통부|해수부|중기부|행안부|기후부)\)/); return m ? MINAB[m[1]] : b.min; };
+  const BT = B.filter(b => !NOLINK.test(b.title)).map(b => { const n = btext(b); return {b, n, ts: new Set(terms.filter(t => n.includes(t)))}; });
+  const nodes = blNodes();
+  const df = {}, NDOC = BT.length + nodes.length || 1;
+  BT.forEach(x => x.ts.forEach(t => df[t] = (df[t]||0) + 1));
+  nodes.forEach(nd => { const a = norm(nd.docs.join(' ')); terms.forEach(t => { if(a.includes(t)) df[t] = (df[t]||0) + 1; }); });
+  const w = t => WEAK.has(t) ? .5 : Math.max(.8, Math.min(3.2, Math.log((NDOC + 1) / ((df[t]||0) + 1)) * 1.1));
+  const K = {g2b: 4, ex: 2, rnd: 3}, edges = [];
+  nodes.forEach(nd => {
+    const dn = nd.docs.map(norm), hn = dn[0];
+    const tf = {}; terms.forEach(t => { const c = dn.filter(d => d.includes(t)).length; if(c) tf[t] = hn.includes(t) ? 1 : Math.min(1, .4 + c / dn.length * 3); });
+    const tk = toks(nd.docs.join(' ')), cand = [];
+    BT.forEach(({b, n, ts}) => {
+      const why = []; let s = 0, strong = false;
+      ts.forEach(t => { if(tf[t]){ s += w(t) * tf[t]; why.push(t); if(!WEAK.has(t)) strong = true; } });
+      const tok = tk.filter(t => n.includes(norm(t)) || (n.length >= 6 && norm(t).includes(n)));
+      if(tok.length){ s += tok.some(t => t.length >= 6) ? 4.5 : 3.5; strong = true; tok.slice(0, 2).forEach(t => { if(!why.includes(t)) why.push(t); }); }
+      if(!strong) return;
+      const bm = effMin(b), sameMin = nd.mins.some(m => m && bm && m.includes(bm));
+      if(nd.kind === 'rnd' && !sameMin) return;   // 연구개발·기업지원 공고는 그 공고를 낸 부처의 예산에서만 잇는다
+      if(sameMin) s += nd.kind === 'rnd' ? 1.5 : 1;
+      if(nd.groups.has(b.g)) s += .8;
+      const own = (b.owner||[]).join(' ');
+      if(nd.local && /지자체|지방자치|보조/.test(own)) s += 1;
+      if(nd.kind === 'ex' && /도로공사/.test(own)) s += 2;
+      if(nd.kind === 'rnd' && nd.agency && own && nd.agency.split(/[\s·(),]+/).some(a => a.length >= 4 && own.includes(a))) s += 1.5;
+      if(s >= 3.2) cand.push({b, s: Math.round(s * 10) / 10, why, sameMin});
+    });
+    cand.sort((a, c) => c.s - a.s || (c.b.b27||0) - (a.b.b27||0));
+    cand.slice(0, K[nd.kind]).forEach(c => edges.push({from: c.b.id, to: nd.id, s: c.s, why: c.why.map(t => terms.includes(t) ? blShow(t) : t), sameMin: c.sameMin}));
+  });
+  return (BLC = {nodes, edges, ND: Object.fromEntries(nodes.map(n => [n.id, n]))});
+}
+// 지자체 세부사업 ↔ 나라장터 진행 공고: 같은 자치단체(공고의 발주·수요기관)이고 사업명에 같은 낱말이 있을 때만 잇는다
+const SIDO = {'서울': '서울', '부산': '부산', '대구': '대구', '인천': '인천', '대전': '대전', '울산': '울산', '세종': '세종', '경기': '경기', '강원': '강원', '충북': '충청북도|충북', '충남': '충청남도|충남',
+  '전북': '전북|전라북도', '전남광주': '전남광주|전라남도|전남|광주광역시', '경북': '경상북도|경북', '경남': '경상남도|경남', '제주': '제주'};
+function localLinks(){
+  if(BLL) return BLL;
+  const LI = BLOC().items || [], norm = BLNORM, terms = blTerms(), WEAK = BL_WEAK, nodes = blNodes(), edges = [];
+  const lt = LI.map(b => { const n = norm(b.title); const core = String(b.lg || '').replace(/(특별자치시|특별자치도|특별시|광역시|시|군|구)$/, '');
+    return {b, n, ts: terms.filter(t => n.includes(t)), sido: new RegExp(SIDO[b.region] || b.region), core: b.lg && b.lg !== '본청' ? core : '', gu: /구$/.test(b.lg || '')}; });
+  const SGG = /(?<!특별|광역|특별자치)[가-힣]{1,4}(시|군|구)(?![가-힣])/;
+  nodes.filter(n => n.kind === 'g2b' && (n.live||[]).length).forEach(nd => {
+    const best = {};
+    nd.live.forEach(x => {
+      const org = String(x.org || '') + ' ' + String(x.title || ''), xn = norm(x.title);
+      lt.forEach(({b, ts, sido, core, gu}) => {
+        let ok;
+        if(core) ok = core.length >= 2 && new RegExp(core + '(특례시|시|군|구)').test(org) && (!gu || sido.test(org));   // 시군구: «○○시·군·구»(구는 시도까지 — 중구·동구가 여럿)
+        else ok = sido.test(org) && !SGG.test(org.replace(/특별자치시|특별자치도|특별시|광역시/g, ''));   // 본청: 시도 이름만 있고 시군구가 없을 때
+        if(!ok) return;
+        const sh = ts.filter(t => xn.includes(t)); if(!sh.some(t => !WEAK.has(t))) return;
+        const s = 3 + sh.reduce((a, t) => a + (WEAK.has(t) ? .5 : 1.5), 0);
+        if(!best[b.id] || best[b.id].s < s) best[b.id] = {from: b.id, to: nd.id, s: Math.round(s * 10) / 10, why: [b.lgName].concat(sh.map(blShow)), via: x.title, sameMin: false};
+      });
+    });
+    Object.values(best).forEach(e => edges.push(e));
+  });
+  return (BLL = {nodes, edges, ND: Object.fromEntries(nodes.map(n => [n.id, n]))});
+}
+const BLK = {g2b: {name: '나라장터 사업', c: 'var(--pre)'}, ex: {name: '기타 공공사업 — 한국도로공사', c: 'var(--plan)'}, rnd: {name: '연구개발·기업지원', c: 'var(--rnd)'}};
+let bsel = null, bselUser = false;
+function bmapData(){
+  const loc = isLoc(), {nodes, edges, ND} = loc ? localLinks() : budgetLinks();
+  const BI = Object.fromEntries(bItems().map(b => [b.id, b]));
+  const q = BF.q.trim().toLowerCase();
+  const okB = b => (!BF.g || b.g === BF.g) && (loc ? (!BF.reg || b.region === BF.reg) : (!BF.min || b.min === BF.min)) && bMatchQ(b, q);
+  const E = edges.filter(e => BI[e.from] && ND[e.to] && okB(BI[e.from]));
+  const bids = [...new Set(E.map(e => e.from))].map(id => BI[id]);
+  const mins = {}; bids.forEach(b => (mins[bKey(b)] ||= []).push(b));
+  const sum = a => a.reduce((t, b) => t + (bAmt(b) || 0), 0);
+  const minOrder = Object.keys(mins).sort((a, c) => sum(mins[c]) - sum(mins[a]));
+  minOrder.forEach(m => mins[m].sort((a, c) => (bAmt(c)||0) - (bAmt(a)||0)));
+  const onodes = nodes.filter(n => E.some(e => e.to === n.id));
+  return {E, BI, ND, mins, minOrder, sum, onodes, nodes, edges, loc};
+}
+function renderBudgetMap(){
+  const wrap = $('#bgmapwrap'); if(!wrap) return;
+  const M = bmapData(), {E, mins, minOrder, sum, onodes, nodes, loc} = M;
+  const allB = bItems().length, yr = loc ? (BLOC().year || '') : ((D.budget||{}).year || '2027');
+  const kc = k => onodes.filter(n => n.kind === k).length, kt = k => nodes.filter(n => n.kind === k).length;
+  const linked = Object.values(mins).flat();
+  $('#bgmapintro').innerHTML = loc
+    ? `시도 → <b>${esc(yr)} 지자체 세부사업</b> → 나라장터 사업으로 이어 보았습니다. 지자체 세부사업 <b class="num">${allB}</b>건 가운데 <b class="num">${linked.length}</b>건(합계 <b class="num">${beok(sum(linked))}</b>)이 지금 진행 중인 나라장터 공고와 같은 자치단체·같은 낱말로 이어져, 사업기회 <b class="num">${onodes.length}</b>건(진행 공고가 있는 나라장터 사업 ${nodes.filter(n => n.kind === 'g2b' && (n.live||[]).length).length}건 가운데)의 예산 출처로 보입니다.
+      자동으로 맞춘 것이라 <b>참고용</b>입니다. 마디를 누르면 그 줄기만 남고 오른쪽에 근거(이어 준 공고)가 나옵니다.`
+    : `부처 → <b>${esc(yr)} 정부안 세부사업</b> → 사업기회로 이어 보았습니다. 세부사업 <b class="num">${allB}</b>건 가운데 <b class="num">${linked.length}</b>건(합계 <b class="num">${beok(sum(linked))}</b>)이 사업기회 <b class="num">${onodes.length}</b>건(나라장터 사업 ${kc('g2b')}/${kt('g2b')} · 기타 공공사업 ${kc('ex')}/${kt('ex')} · 연구개발·기업지원 ${kc('rnd')}/${kt('rnd')})과 이어집니다.
+      연결은 사업명·공고명에 함께 든 낱말, 같은 부처, 시행주체(지자체 보조 ↔ 지자체 발주 등)로 자동으로 매긴 것이라 <b>참고용</b>입니다. 이어지지 않은 사업기회는 지자체·기관 자체 예산 사업일 가능성이 큽니다(«지방자치단체»에서 지자체 예산과의 연결을 볼 수 있습니다). 마디를 누르면 그 줄기만 남고 오른쪽에 근거가 나옵니다.`;
+  const lg = $('#bgmapwrap .legend'); if(lg) lg.innerHTML = `<span><i class="mb"></i>${loc ? '시도' : '부처'} → 세부사업</span><span><i class="k-g2b"></i>나라장터 사업</span>${loc ? '' : '<span><i class="k-ex"></i>기타 공공사업(한국도로공사)</span><span><i class="k-rnd"></i>연구개발·기업지원</span>'}<span>굵을수록 연결 근거가 많음</span>`;
+  const c1 = $('#bcol1'), c2 = $('#bcol2'), c3 = $('#bcol3');
+  c1.innerHTML = `<h4>① ${loc ? '시도' : '소관 부처'}</h4>` + minOrder.map(m => `<button type="button" class="node mn" data-bn="m:${esc(m)}" style="--c:var(--ink3)"><b>${esc(m)}</b><span>세부사업 ${mins[m].length} · <span class="am">${beok(sum(mins[m]))}</span></span></button>`).join('');
+  c2.innerHTML = `<h4>② ${loc ? '지자체 세부사업 · ' + esc(yr) + ' 예산현액' : '예산 세부사업 · ' + esc(yr) + ' 정부안'}</h4>` + minOrder.map(m => mins[m].map(b => { const g = BGC[b.g] || {};
+    const sub = loc ? `<span class="am">${beok(b.amt)}</span>${b.nat > 0 ? ' · 국비 ' + beok(b.nat) : ''} · ${esc(b.lgName)}`
+      : `<span class="am">${beok(b.b27)}</span>${b.b26 == null ? ' · 새로 편성' : (b.d ? ` · ${b.d > 0 ? '+' : '−'}${beok(Math.abs(b.d))}` : '')} · ${esc(String(b.min||'').replace(/부$|위원회$/, ''))}`;
+    return `<button type="button" class="node" data-bn="b:${esc(b.id)}" style="--c:${g.c||'var(--line2)'}"><b>${esc(b.title)}</b><span>${sub}</span></button>`; }).join('')).join('');
+  const deg = id => E.filter(e => e.to === id).length;
+  c3.innerHTML = `<h4>③ 사업기회</h4>` + ['g2b', 'ex', 'rnd'].map(k => { const L = onodes.filter(n => n.kind === k).sort((a, c) => deg(c.id) - deg(a.id) || (c.live||[]).length - (a.live||[]).length);
+    return L.length ? `<h5 style="--c:${BLK[k].c}">${esc(BLK[k].name)} <b>${L.length}</b></h5>` + L.map(n => `<button type="button" class="node" data-bn="${esc(n.id)}" style="--c:${BLK[k].c}"><b>${esc(n.title)}</b><span>${esc(n.sub)}</span></button>`).join('') : ''; }).join('')
+    || '<p class="small muted">조건에 맞는 연결이 없습니다.</p>';
+  if(!E.length) c1.innerHTML += '<p class="small muted">조건에 맞는 연결이 없습니다.</p>';
+  if(bsel && !$(`#bmap [data-bn="${CSS.escape(bsel)}"]`)) bsel = null;
+  bselect(bsel);
+}
+function bchain(id, E){
+  const on = new Set([id]);
+  if(id.startsWith('m:')){ const m = id.slice(2); E.forEach(e => { if(bKey(BLx(e.from)) === m){ on.add('b:' + e.from); on.add(e.to); } }); }
+  else if(id.startsWith('b:')){ const bid = id.slice(2); E.forEach(e => { if(e.from === bid){ on.add(e.to); on.add('m:' + bKey(BLx(bid))); } }); }
+  else E.forEach(e => { if(e.to === id){ on.add('b:' + e.from); on.add('m:' + bKey(BLx(e.from))); } });
+  return on;
+}
+function bgo(n){
+  if(n.kind === 'g2b') return `<button type="button" class="linkish" data-opp="${esc(n.ref)}">웨이즈원 기회에서 보기 →</button>`;
+  if(n.kind === 'rnd') return `<button type="button" class="linkish" data-prg="${esc(n.ref)}">연구개발·기업지원에서 보기 →</button>`;
+  const x = exX(n.g); return `<button type="button" class="linkish" data-mygo="${esc(x.no||'')}" data-mytab="ex-${esc(n.g.stage)}">기타 공공사업에서 보기 →</button>`;
+}
+function bselect(id){
+  bsel = id; const map = $('#bmap'); if(!map) return;
+  const M = bmapData(), {E, BI, ND, mins, loc} = M;
+  $$('#bmap .node').forEach(n => n.classList.remove('on', 'cur'));
+  const det = $('#bdetail');
+  if(!id){ map.classList.remove('sel'); det.innerHTML = `<p class="empty">가운데 세부사업이나 오른쪽 사업기회를 누르면 연결 근거(${loc ? '같은 자치단체·함께 든 낱말·이어 준 공고' : '함께 든 낱말·같은 부처'})와 금액, 진행 공고가 여기에 나옵니다.</p>`; requestAnimationFrame(drawBEdges); return; }
+  const on = bchain(id, E);
+  map.classList.add('sel');
+  $$('#bmap .node').forEach(n => { if(on.has(n.dataset.bn)) n.classList.add('on'); if(n.dataset.bn === id) n.classList.add('cur'); });
+  const why = e => `${e.why.slice(0, 4).map(t => `<span class="tag kw">${esc(t)}</span>`).join(' ')}${e.sameMin ? ' <span class="tag">같은 부처</span>' : ''}${e.via ? `<br>공고 «${esc(e.via)}»` : ''}`;
+  const amtL = b => loc ? `${esc(BLOC().year||'')} 예산현액 ${beok(b.amt)}` : beok(b.b27);
+  let h = '';
+  if(id.startsWith('m:')){
+    const m = id.slice(2), L = mins[m] || [];
+    h = `<h3>${esc(m)}</h3><p class="small muted">사업기회와 이어진 세부사업 ${L.length}건 · ${beok(M.sum(L))}</p><ul class="bdl">${L.map(b => `<li style="--c:${(BGC[b.g]||{}).c||'var(--line2)'}"><b>${esc(b.title)}</b><span>${loc ? esc(b.lgName) + ' · ' : ''}${beok(bAmt(b))} · 사업기회 ${E.filter(e => e.from === b.id).length}건</span></li>`).join('')}</ul>`;
+  } else if(id.startsWith('b:')){
+    const b = BI[id.slice(2)] || {}, g = BGC[b.g] || {}, L = E.filter(e => e.from === b.id).sort((a, c) => c.s - a.s);
+    const head = loc
+      ? `<div class="top" style="display:flex;flex-wrap:wrap;gap:6px"><span class="tag"><span class="dot" style="--c:${g.c||'var(--ink3)'}"></span>${esc(g.name||'')}</span>${b.nat > 0 ? '<span class="tag">국고 보조</span>' : ''}</div>
+        <h3>${esc(b.title)}</h3><p class="small muted">${esc(b.lgName||'')} · ${esc(b.acct||'')}${b.field ? ' · ' + esc(b.field) : ''}</p>
+        <p class="small">${amtL(b)}${[['국비', b.nat], ['시도비', b.sido], ['시군구비', b.sgg]].filter(([, v]) => v > 0).map(([k, v]) => ` · ${k} ${beok(v)}`).join('')}${b.amt ? ` · 집행 ${Math.round(b.spent / b.amt * 100)}%` : ''}</p>`
+      : `<div class="top" style="display:flex;flex-wrap:wrap;gap:6px"><span class="tag"><span class="dot" style="--c:${g.c||'var(--ink3)'}"></span>${esc(g.name||'')}</span>${b.b26 == null ? '<span class="tag hi">새로 편성</span>' : ''}</div>
+        <h3><a href="https://budget.moislab.net/api/open?id=${encodeURIComponent(b.id)}" target="_blank" rel="noopener">${esc(b.title)}</a></h3>
+        <p class="small muted">${esc(b.min||'')}${b.bureau ? ' · ' + esc(b.bureau) : ''}${b.team ? ' · ' + esc(b.team) : ''}${(b.owner||[]).length ? ' · 시행 ' + esc(b.owner.join(', ')) : ''}</p>
+        <p class="small">${esc((D.budget||{}).year||'2027')} 정부안 <b class="num">${beok(b.b27)}</b>${b.b26 != null ? ` · 2026 ${beok(b.b26)}` : ''}</p>
+        ${b.purpose ? `<p class="small"><b>목적</b> ${esc(String(b.purpose).slice(0, 180))}</p>` : ''}`;
+    h = head + `<b class="small">이어진 사업기회 ${L.length}건</b><ul class="bdl">${L.map(e => { const n = ND[e.to]; return `<li style="--c:${BLK[n.kind].c}"><span>${esc(BLK[n.kind].name)}</span><b>${esc(n.title)}</b><span>${esc(n.sub)}</span><span>근거 ${why(e)}</span>${bgo(n)}</li>`; }).join('')}</ul>`;
+  } else {
+    const n = ND[id], L = E.filter(e => e.to === id).sort((a, c) => c.s - a.s);
+    const tot = L.reduce((t, e) => t + (bAmt(BI[e.from]||{}) || 0), 0);
+    const lv = n.kind === 'g2b' ? (n.live||[]).slice(0, 6) : [];
+    h = `<div class="top"><span class="tag" style="color:${BLK[n.kind].c}">${esc(BLK[n.kind].name)}</span></div><h3>${esc(n.title)}</h3><p class="small muted">${esc(n.sub)}</p>
+      ${lv.length ? `<b class="small">진행 공고</b><ul class="bdl">${lv.map(x => `<li style="--c:var(--pre)"><b>${esc(x.title)}</b><span>${esc(x.org||'')}${x.budget ? ' · ' + esc(x.budget) : ''}</span></li>`).join('')}</ul>${(n.live||[]).length > 6 ? `<p class="small muted">외 ${(n.live||[]).length - 6}건</p>` : ''}` : ''}
+      <b class="small">이어진 ${loc ? '지자체' : '예산'} 세부사업 ${L.length}건 · ${beok(tot)}</b><ul class="bdl">${L.map(e => { const b = BI[e.from] || {}; return `<li style="--c:${(BGC[b.g]||{}).c||'var(--line2)'}"><b>${esc(b.title)}</b><span>${esc(loc ? b.lgName : b.min || '')} · ${beok(bAmt(b))}</span><span>근거 ${why(e)}</span></li>`; }).join('')}</ul>${bgo(n)}`;
+  }
+  det.scrollTop = 0; det.innerHTML = h;
+  if(window.innerWidth <= 760 && bselUser) det.scrollIntoView({behavior: 'smooth', block: 'start'});   // 좁은 화면에서는 선이 없으므로 근거 칸으로 내려 준다
+  bselUser = false;
+  requestAnimationFrame(drawBEdges);
+}
+function drawBEdges(){
+  const map = $('#bmap'), svg = $('#bedges');
+  if(!map || map.offsetParent === null) return;
+  const mr = map.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${mr.width} ${mr.height}`);
+  const pos = {};
+  $$('#bmap .node').forEach(n => { const r = n.getBoundingClientRect(); pos[n.dataset.bn] = {l: r.left - mr.left, r: r.right - mr.left, y: r.top - mr.top + r.height / 2}; });
+  const {E} = bmapData(), on = bsel ? bchain(bsel, E) : null, seen = new Set();
+  const cv = (a, b) => { const x1 = a.r, x2 = b.l, dx = (x2 - x1) * .5; return `M${x1},${a.y} C${x1 + dx},${a.y} ${x2 - dx},${b.y} ${x2},${b.y}`; };
+  let h = '';
+  E.forEach(e => {
+    const bk = 'b:' + e.from, mk = 'm:' + bKey(BLx(e.from)), a = pos[bk], m = pos[mk], o = pos[e.to];
+    if(a && m && !seen.has(bk)){ seen.add(bk); h += `<path d="${cv(m, a)}" class="mb${on && on.has(bk) && on.has(mk) ? ' on' : ''}"/>`; }
+    if(a && o){ const k = e.to[0] === 'o' ? 'g2b' : e.to[0] === 'e' ? 'ex' : 'rnd'; h += `<path d="${cv(a, o)}" class="k-${k}${on && on.has(bk) && on.has(e.to) ? ' on' : ''}" style="stroke-width:${Math.min(3, .8 + e.s / 6).toFixed(1)}"/>`; }
+  });
+  svg.innerHTML = h;
 }
 (() => {
   const v = document.getElementById('v-budget'); if(!v) return;
-  v.addEventListener('click', e => { const b = e.target.closest('[data-bg],[data-bs],[data-bm]'); if(!b) return;
-    if(b.dataset.bg !== undefined) BF.g = b.dataset.bg; else if(b.dataset.bs !== undefined) BF.sort = b.dataset.bs; else BF.min = b.dataset.bm;
-    store('budget', {g:BF.g, sort:BF.sort, min:BF.min}); renderBudget(); });
+  v.addEventListener('click', e => {
+    const n = e.target.closest('[data-bn]'); if(n){ bselUser = true; bselect(bsel === n.dataset.bn ? null : n.dataset.bn); return; }
+    const f = e.target.closest('[data-bgfocus]'); if(f){ BF.view = 'map'; bfSave(); bsel = 'b:' + f.dataset.bgfocus; renderBudget(); window.scrollTo({top: 0}); return; }
+    const vv = e.target.closest('[data-bv]'); if(vv){ BF.view = vv.dataset.bv; bfSave(); renderBudget(); return; }
+    const sr = e.target.closest('[data-bsrc]'); if(sr){ BF.src = sr.dataset.bsrc; BF.g = ''; bsel = null; bfSave(); renderBudget(); return; }
+    const b = e.target.closest('[data-bg],[data-bs],[data-bm],[data-breg]'); if(!b) return;
+    if(b.dataset.bg !== undefined) BF.g = b.dataset.bg; else if(b.dataset.bs !== undefined) BF.sort = b.dataset.bs; else if(b.dataset.breg !== undefined) BF.reg = b.dataset.breg; else BF.min = b.dataset.bm;
+    bfSave(); renderBudget(); });
+  if('ResizeObserver' in window){ const m = document.getElementById('bmap'); if(m) new ResizeObserver(() => { if(cur === 'budget' && BF.view === 'map') drawBEdges(); }).observe(m); }
+  window.addEventListener('resize', () => { if(cur === 'budget' && BF.view === 'map') drawBEdges(); });
   let tq; v.addEventListener('input', e => { if(e.target.id !== 'bgq') return; clearTimeout(tq); tq = setTimeout(() => { BF.q = e.target.value; renderBudget(); }, 150); });
 })();
 lazy('budget', renderBudget);

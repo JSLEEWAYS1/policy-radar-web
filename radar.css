@@ -850,6 +850,29 @@ dialog.vrbdlg::backdrop{background:rgba(10,16,22,.55)}
 .bgitem .amt b{font-family:var(--f-mono);font-size:1.05rem;color:var(--ink)}
 .bgitem .up{color:var(--ok);font-weight:600}.bgitem .dn{color:var(--mark-ink);font-weight:600}
 .bgitem .bd{font-size:.88rem;line-height:1.6;color:var(--ink2)}
+/* 나라예산 ↔ 사업기회 연계 구조도(12/17) */
+.bmap{grid-template-columns:minmax(0,.62fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:48px}
+@media (max-width:760px){.bmap{grid-template-columns:minmax(0,1fr);gap:18px}}
+.bmap .lcol h5{margin:10px 0 2px;font-size:.76rem;font-weight:650;color:var(--c,var(--ink2));display:flex;gap:6px;align-items:baseline}
+.bmap .lcol h5:first-of-type{margin-top:0}
+.bmap .lcol h5 b{font-family:var(--f-mono);font-weight:600}
+.bmap .node.mn{border-left-color:var(--ink3)}
+.bmap .node .am{font-family:var(--f-mono);color:var(--ink2)}
+.bmap svg.edges path.mb{stroke:var(--line2);stroke-width:1}
+.bmap svg.edges path.k-g2b{stroke:var(--pre)}.bmap svg.edges path.k-ex{stroke:var(--plan)}.bmap svg.edges path.k-rnd{stroke:var(--rnd)}
+.bmap svg.edges path.k-g2b,.bmap svg.edges path.k-ex,.bmap svg.edges path.k-rnd{opacity:.42}
+.bmap.sel svg.edges path{opacity:.06}
+.bmap.sel svg.edges path.on{opacity:1;stroke:var(--ink3);stroke-width:1.4}
+.bmap.sel svg.edges path.on.k-g2b{stroke:var(--pre)}.bmap.sel svg.edges path.on.k-ex{stroke:var(--plan)}.bmap.sel svg.edges path.on.k-rnd{stroke:var(--rnd)}
+.bmap.sel svg.edges path.on:not(.mb){stroke-width:2.2}
+#bgmapwrap .legend i.mb{border-top-color:var(--line2)}#bgmapwrap .legend i.k-g2b{border-top-color:var(--pre)}#bgmapwrap .legend i.k-ex{border-top-color:var(--plan)}#bgmapwrap .legend i.k-rnd{border-top-color:var(--rnd)}
+#bgmapwrap{display:grid;gap:10px}
+#bgmapwrap[hidden]{display:none}
+.bdl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.bdl li{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--c,var(--line2));border-radius:8px;background:var(--surface)}
+.bdl li b{font-weight:600;font-size:.88rem;line-height:1.4}
+.bdl li span{font-size:.78rem;color:var(--ink3)}
+.bgitem .bl{font-size:.84rem;color:var(--ink2)}
 .tag.oi-order{background:var(--mark-soft);color:var(--mark-ink)}
 .tag.oi-award{background:color-mix(in srgb,var(--pre) 12%,var(--surface));color:var(--pre)}
 .tag.oi-plan{background:var(--plan-soft);color:var(--plan)}
