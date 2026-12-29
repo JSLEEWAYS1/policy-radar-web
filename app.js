@@ -220,6 +220,36 @@ async function rfpStore() {
     remove: async row => { chk(await T().delete().eq('id', row.id)); if (row.path) await B().remove([row.path]); }
   };
 }
+// 제안서 만들 때 참고할 자료(12/29 사업기획팀장): 주관사 템플릿·스토리보드 등. 비공개 파일함 proposal-ref + 목록 표 proposal_ref(supabase/proposal_ref.sql).
+// 관리자만 올리고 지운다. 올린 뒤 GitHub Actions가 제작 실행에 넘기면 상태가 «전달됨»으로 바뀐다.
+async function refStore() {
+  const T = () => sb.from('proposal_ref'), B = () => sb.storage.from('proposal-ref');
+  const probe = await T().select('id').limit(1);
+  if (probe.error) {
+    const m = String(probe.error.code || '') + ' ' + String(probe.error.message || '');
+    return {ok: false, why: /42P01|PGRST205|PGRST106|does not exist|schema cache/i.test(m) ? 'setup' : 'error'};
+  }
+  const chk = r => { if (r.error) { const e = new Error(r.error.message); e.code = r.error.code || r.error.statusCode; throw e; } return r.data; };
+  const O = 'application/vnd.openxmlformats-officedocument.';
+  const MIME = {pdf: 'application/pdf', pptx: O + 'presentationml.presentation', ppt: 'application/vnd.ms-powerpoint', xlsx: O + 'spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
+    docx: O + 'wordprocessingml.document', hwp: 'application/x-hwp', hwpx: 'application/hwp+zip', png: 'image/png', jpg: 'image/jpeg'};
+  return {
+    ok: true, canWrite: me?.status === 'approved' && me?.role === 'admin',
+    list: async () => chk(await T().select('id, no, kind, path, name, size, state, msg, created_at').order('created_at', {ascending: true}).limit(1000)) || [],
+    upload: async (no, kind, file) => {
+      let ext = String((String(file.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase(); if (ext === 'jpeg') ext = 'jpg';
+      if (!MIME[ext]) throw new Error('PPT·엑셀·PDF·한글·워드(docx)·그림 파일만 올릴 수 있습니다');
+      if (!file.size) throw new Error('빈 파일입니다');
+      if (file.size > 50 * 1024 * 1024) throw new Error('50MB 이하 파일만 올릴 수 있습니다');
+      if (!/^[A-Za-z0-9-]{5,40}$/.test(String(no || ''))) throw new Error('공고번호가 올바르지 않습니다');
+      const path = no + '/' + (kind === 'template' ? 'template' : 'ref') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+      chk(await B().upload(path, await file.arrayBuffer(), {contentType: MIME[ext], upsert: false}));   // 바이트로 넘겨 파일 종류를 확장자 값으로 고정(제안요청서 올리기와 같은 까닭)
+      const r = await T().insert({no, kind: kind === 'template' ? 'template' : 'ref', path, name: String(file.name).slice(-160), size: file.size});
+      if (r.error) { await B().remove([path]); chk(r); }
+    },
+    remove: async row => { chk(await T().delete().eq('id', row.id)); if (row.path) await B().remove([row.path]); }
+  };
+}
 // 사업계획서 만들기·세부 과제(RFP) 목록 읽기(12/14 사업기획팀장 «연구개발 및 기업지원에서 사업계획서 작성이 … 홈페이지에서는 왜 그 기능이 없어?»):
 // 회원 서버의 plan_req·rfp_list 표(supabase/plan_req.sql). 회원은 요청·작성 취소만 남기고, 작성 중·완료·보류·실패와 과제 목록은
 // 레이더 쪽(PC 작업 → 공용 저장소 → 「홈페이지 제안서 요청 연결」 → GitHub Actions)이 되돌려 쓴다.
@@ -250,7 +280,7 @@ async function planStore() {
     rfpAsk: async id => chk(await L().upsert({id, state: 'queued'}, {onConflict: 'id'}))
   };
 }
-window.W1STORE = {trackManual: trackStore, trackCerts: certStore, proposalReq: proposalStore, rfpUploads: rfpStore, planReq: planStore};
+window.W1STORE = {trackManual: trackStore, trackCerts: certStore, proposalReq: proposalStore, rfpUploads: rfpStore, planReq: planStore, proposalRefs: refStore};
 
 function openApp(D) {
   $('#gate').hidden = true; $('#app').hidden = false;

@@ -273,6 +273,52 @@ function firmLine(no){
   const d = firmDraft(no);
   return `<div class="nmeta mkfirm">제안사 · ${firmTxt(d || firmOf(st))}${d ? ' <span class="tag">요청할 때 쓸 이름</span>' : ''} <button type="button" class="linkish" data-mkfirm="${esc(no)}">제안사명 고치기</button></div>${MKF[no] && MKF[no].mode === 'draft' ? mkForm(no) : ''}`;
 }
+/* 제안서 참고자료 올리기(12/29 사업기획팀장 «스토리보드 등 엑셀·pdf·ppt 자료를 업로드», «주관사에서 전달받은 제안서 템플릿 올릴 수 있게») — 회원 홈페이지에서만 올린다(회원 서버 파일함) */
+let REFU = null, REFR = [], REFWHY = 'none';
+const REFMSG = {}, REFK = {template: '주관사 템플릿', ref: '참고자료'}, REFS = {queued: '올림 — 제작 전달 대기', ready: '제작에 전달됨', error: '실패'};
+const REFACC = '.pptx,.ppt,.xlsx,.xls,.pdf,.hwp,.hwpx,.docx,.png,.jpg,.jpeg';
+const refNos = no => { const S = new Set([no]);
+  (D.opportunities || []).forEach(o => items(o).forEach(x => { const g = [x.no, x.preNo, x.planNo].filter(Boolean); if(g.includes(no)) g.forEach(v => S.add(v)); }));
+  const g = exFind(no); if(g) [g.plan, g.pre, g.bid].forEach(s => { if(s && s.no) S.add(s.no); }); return S; };
+const refRows = no => { const S = refNos(no); return REFR.filter(r => S.has(r.no)); };
+function refBox(no){
+  const at = `class="refbox" data-refbox="${esc(no)}"`;
+  if(REFWHY === 'none') return `<div ${at}><span class="kl">참고자료</span><span class="nmeta">주관사 템플릿과 스토리보드·엑셀·PDF·PPT 자료는 회원 홈페이지의 이 사업 「만들기」 칸에서 올립니다.</span></div>`;
+  if(REFWHY) return `<div ${at}><span class="nmeta">${REFWHY === 'setup' ? '참고자료 올리기는 회원 서버 설정(supabase/proposal_ref.sql) 뒤에 열립니다.' : '참고자료 목록을 불러오지 못했습니다. 새로고침해 주세요.'}</span></div>`;
+  const can = REFU && REFU.canWrite, rows = refRows(no), m = REFMSG[no] || {};
+  const part = (k, btn, hint) => { const L = rows.filter(r => r.kind === k); if(!can && !L.length) return '';
+    return `<div class="refpart"><div class="refh"><b>${REFK[k]}</b>${can ? `<button type="button" class="btn" data-refup="${k}" data-refno="${esc(no)}"${m.busy ? ' disabled' : ''}>${btn}</button>` : ''}<span class="nmeta">${hint}</span></div>
+      ${L.length ? `<ul class="rfl">${L.map(r => `<li><span class="rfn">${esc(r.name)}</span><span class="nmeta">${esc(kstMD(r.created_at))}${r.size ? ' · ' + (r.size >= 1048576 ? (r.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(r.size / 1024)) + 'KB') : ''}</span><span class="rfs ${r.state === 'ready' ? 'done' : esc(r.state || '')}">${esc(REFS[r.state] || '')}${r.state === 'error' && r.msg ? ' — ' + esc(r.msg) : ''}</span>${can ? `<button type="button" class="linkish" data-refdel="${esc(r.id)}" data-refno="${esc(no)}">지우기</button>` : ''}</li>`).join('')}</ul>` : ''}</div>`; };
+  const body = part('template', '템플릿 올리기', '표지·목차·머리말·색·글꼴 같은 틀을 이 양식에 맞춥니다. PPT 권장') + part('ref', '자료 올리기', '스토리보드·엑셀·PDF·PPT 등. 쪽 구성과 내용에 반영합니다');
+  return body ? `<div ${at}>${body}${can ? `<span class="nmeta">PPT·엑셀·PDF·한글·워드(docx)·그림, 파일마다 50MB 이하, 한 사업에 20개까지. 완성된 뒤에 올린 자료는 수정 요청을 함께 보내야 반영됩니다.</span>` : ''}${m.txt ? `<span class="mkst${m.err ? ' err' : ''}" role="status">${esc(m.txt)}</span>` : ''}</div>` : `<div ${at} hidden></div>`;
+}
+const refDraw = no => document.querySelectorAll('[data-refbox]').forEach(el => { if(!no || el.dataset.refbox === no) el.outerHTML = refBox(el.dataset.refbox); });
+async function refPull(){ if(!REFU) return; try { const r = (await REFU.list()) || []; if(JSON.stringify(r) === JSON.stringify(REFR)) return; REFR = r; } catch(e){ return; } refDraw(); }
+(async () => {
+  const W = typeof window !== 'undefined' && window.W1STORE;
+  if(!W || typeof W.proposalRefs !== 'function') return;
+  const s = await W.proposalRefs().catch(() => null);
+  if(!s || !s.ok){ REFWHY = (s && s.why) || 'error'; refDraw(); return; }
+  REFU = s; REFWHY = null; await refPull(); refDraw();
+  setInterval(() => { if(document.visibilityState === 'visible' && REFR.some(r => r.state === 'queued')) refPull(); }, 60000);
+})();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-refup]');
+  if(b && REFU){ e.preventDefault(); const no = b.dataset.refno, kind = b.dataset.refup;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = REFACC;
+    inp.addEventListener('change', async () => {
+      const fs = [...(inp.files || [])]; if(!fs.length) return; const bad = []; let n = 0;
+      for(const f of fs){ REFMSG[no] = {busy: true, txt: `올리는 중 ${++n}/${fs.length} — ${f.name}`}; refDraw(no);
+        try { await REFU.upload(no, kind, f); } catch(err){ bad.push(f.name + ': ' + String((err && err.message) || err).slice(0, 120)); } }
+      REFMSG[no] = bad.length ? {err: true, txt: '올리지 못한 파일 — ' + bad.join(' / ')} : {};
+      await refPull(); refDraw(no);
+    });
+    inp.click(); return; }
+  const d = e.target.closest('[data-refdel]');
+  if(d && REFU){ e.preventDefault(); const no = d.dataset.refno, row = REFR.find(r => String(r.id) === d.dataset.refdel); if(!row) return;
+    if(!d.dataset.armed){ d.dataset.armed = '1'; d.textContent = '한 번 더 누르면 지움'; setTimeout(() => { if(d.isConnected && !d.disabled){ delete d.dataset.armed; d.textContent = '지우기'; } }, 5000); return; }
+    d.disabled = true; REFU.remove(row).then(() => { REFMSG[no] = {}; }, err => { REFMSG[no] = {err: true, txt: '지우지 못했습니다 — ' + String((err && err.message) || err).slice(0, 120)}; }).then(refPull).then(() => refDraw(no)); }
+});
 function mkForm(no){
   const f = MKF[no]; if(!f) return '';
   return `<div class="mkform" data-mkform="${esc(no)}">
@@ -281,6 +327,7 @@ function mkForm(no){
     <label class="mkrr">R&amp;R :<textarea data-mkf="rr" maxlength="1000" rows="3" placeholder="회사별 역할을 한 줄씩(선택) — 예) 웨이즈원: 정밀도로지도·LDM 구축 / ○○: 현장 측량·MMS 운영 / △△: 관제 시스템 연계">${esc(f.rr || '')}</textarea></label>
     <label class="mkrr">핵심전략 :<textarea data-mkf="strategy" maxlength="1500" rows="4" placeholder="비우면 공고·제안요청서와 학습된 자료(BMC 제품·수행 실적·P 프로젝트 실적·지난 제안서·주관사 조사)로 핵심전략을 도출해 씁니다 — 적으면 그 전략을 승부 주제·차별화·핵심 메시지의 기준으로 씁니다. 예) ① 실증 실적으로 구축 위험 최소화 ② 데이터 표준·연계로 확장성 ③ 운영 인력 상주로 품질 보장">${esc(f.strategy || '')}</textarea></label>
     <label class="mkchk"><input type="checkbox" data-mkf="light"${f.light ? ' checked' : ''}> 경량화 제안서 <span class="nmeta">— 사용량 70% · 목차·내용 구성은 충분히, 전략·구조화 디테일은 가볍게(주관사와 상관없이 고를 때만)</span></label>
+    ${refBox(no)}
     <span class="mkfact"><button type="button" class="btn mk" data-mkgo="${esc(no)}">${f.mode === 'new' ? (f.light ? '경량화로 만들기 요청' : '이 제안사로 만들기 요청') : '제안사명 저장'}</button><button type="button" class="btn" data-mkclose="${esc(no)}">닫기</button></span>
     <span class="nmeta">기업명 표기본의 표지·제안사 소개·수행조직에 들어갑니다(블라인드본에는 넣지 않음). 주관사를 비우면 웨이즈원, 컨소사를 비우면 단독입니다. 주관사가 웨이즈원이 아니면(정규·경량화 모두) 웨이즈원 특장점·기술은 쓰지 않고, 입력한 주관사 이름으로 인터넷에서 그 회사의 기술·특장점을 찾아 제안요청서 요구사항에 맞게 넣습니다. R&amp;R을 적으면 수행조직·역할 분담·과업별 담당을 그대로 따르고, 각 사 강점이 결합한 시너지로 최고의 사업수행역량을 보여 주는 장표를 넣습니다. 핵심전략을 적으면 그 전략을 기준으로 승부 주제·차별화·핵심 메시지를 짜고, 비우면 학습된 자료로 핵심전략을 도출합니다.${f.mode === 'draft' ? ' 아직 요청 전이라 이 브라우저에 두었다가 「만들기」를 누를 때 씁니다.' : ''}</span></div>`;
 }
@@ -1305,7 +1352,7 @@ function renderMine(){
       ${st.state === 'queued' || st.state === 'working' ? `<div>${preqStTxt(r.no)}</div>` : ''}
       <span class="nmeta mkfirm">제안사 · ${firmTxt(firmOf(st))}${preqBusy(st) && !st.cancel && PREQ_ON && preqFirm ? ` <button type="button" class="linkish" data-mkfirm="${esc(r.no)}">제안사명 고치기</button>` : ''}</span>
       ${preqBusy(st) && !st.cancel && !preqRevMode(st) && PREQ_ON && preqStop ? `<div class="myact"><button type="button" class="btn mkx" data-mkcancel="${esc(r.no)}">만들기 취소</button></div>` : ''}
-      ${MKF[r.no] && MKF[r.no].mode === 'edit' ? mkForm(r.no) : ''}
+      ${MKF[r.no] && MKF[r.no].mode === 'edit' ? mkForm(r.no) : refBox(r.no)}
       ${st.state === 'error' ? `<span class="nmeta">${esc(st.msg || '')}</span>` : ''}
       ${ver ? `<span class="myver">${ver}</span>` : ''}${st.note ? `<span class="nmeta">${esc(st.note)}</span>` : ''}
       ${st.outDir ? `<span class="mydir" title="${esc(st.outDir)}">PC 결과 폴더 · ${esc(folder(st.outDir))}</span>` : ''}
