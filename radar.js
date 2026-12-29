@@ -68,10 +68,14 @@ const PRE_WAIT = 60, PLAN_WAIT = 90;
 const addDays = (s, n) => new Date(Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10)) + n*864e5).toISOString().slice(0,10) + String(s).slice(10);
 const monthEnd = ym => new Date(Date.UTC(+ym.slice(0,4), +ym.slice(5,7), 0)).toISOString().slice(0,10) + ' 23:59';
 const isPre = x => x.stage === 'pre', isPlan = x => x.stage === 'plan', isBid = x => !isPre(x) && !isPlan(x);
+/* joint: 지분 참여 예정으로 정한 사업(사업기획팀장 12/29 «일부지분으로 참여할 예정이니 계속 팔로우업») — 목록 맨 위에 펼쳐 두고, 본공고가 늦어져도 폐기하지 않는다 */
+const isJoint = x => !!x.joint;
+const jointTag = x => isJoint(x) ? '<span class="tag joint">지분 참여 예정</span>' : '';
 function preState(x){
   if(!x.opinionDeadline) return 'stale';
   const od = dlk(x.opinionDeadline);
   if(od >= NOWK) return 'opinion';
+  if(isJoint(x)) return 'waiting';
   return addDays(od, PRE_WAIT) >= NOWK ? 'waiting' : 'stale';
 }
 const planLimit = x => x.planMonth ? addDays(monthEnd(x.planMonth), PLAN_WAIT) : (x.posted ? addDays(dlk(x.posted), 120) : '');
@@ -1166,18 +1170,18 @@ function renderPipe(){
   const rows = {plan: [], pre: [], bid: []};
   OPPS.forEach(o => { livePlans(o).forEach(x => rows.plan.push({o, x})); livePres(o).forEach(x => rows.pre.push({o, x, st: preState(x)})); liveBids(o).forEach(x => rows.bid.push({o, x})); });
   rows.plan.sort((a,b)=>String(a.x.planMonth).localeCompare(String(b.x.planMonth)) || String(b.x.posted).localeCompare(String(a.x.posted)));
-  rows.pre.sort((a,b)=>(a.st==='opinion'?0:1)-(b.st==='opinion'?0:1) || (a.st==='opinion' ? dlk(a.x.opinionDeadline).localeCompare(dlk(b.x.opinionDeadline)) : String(b.x.posted).localeCompare(String(a.x.posted))));
-  rows.bid.sort((a,b)=>dlk(a.x.deadline).localeCompare(dlk(b.x.deadline)));
+  rows.pre.sort((a,b)=>isJoint(b.x)-isJoint(a.x) || (a.st==='opinion'?0:1)-(b.st==='opinion'?0:1) || (a.st==='opinion' ? dlk(a.x.opinionDeadline).localeCompare(dlk(b.x.opinionDeadline)) : String(b.x.posted).localeCompare(String(a.x.posted))));
+  rows.bid.sort((a,b)=>isJoint(b.x)-isJoint(a.x) || dlk(a.x.deadline).localeCompare(dlk(b.x.deadline)));
   const opp = o => `<button type="button" class="linkish" data-opp="${esc(o.id)}">${esc(o.title)}</button>`;
   const li = {
     plan: ({o,x}) => `<li data-no="${esc(x.no||'')}"><div class="st"><span class="tag plan">발주계획</span>${itemNew(x)}<span><b>${esc(ym(x.planMonth))}</b> 발주 예정</span></div>
       <div class="bd"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
       <span class="nmeta">${esc(x.org||'')}${x.budget?` · <b class="num">${esc(x.budget)}</b>`:''}${x.method?' · '+esc(x.method):''} · ${opp(o)}</span>${prevLine(x)}</div></li>`,
-    pre: ({o,x,st}) => `<li data-no="${esc(x.no||'')}"><div class="st">${itemNew(x)}${mkTag(x.no)}${st==='opinion'?`<span class="tag pre">의견 접수 중</span><span>마감 <b>${esc(md(x.opinionDeadline))}</b> <span class="dd pre">${ddTxt(x.opinionDeadline)}</span></span>`:`<span class="tag">본공고 대기</span><span>의견 마감 ${esc(md(x.opinionDeadline))}</span>`}</div>
+    pre: ({o,x,st}) => `<li data-no="${esc(x.no||'')}"><div class="st">${jointTag(x)}${itemNew(x)}${mkTag(x.no)}${st==='opinion'?`<span class="tag pre">의견 접수 중</span><span>마감 <b>${esc(md(x.opinionDeadline))}</b> <span class="dd pre">${ddTxt(x.opinionDeadline)}</span></span>`:`<span class="tag">본공고 대기</span><span>의견 마감 ${esc(md(x.opinionDeadline))}</span>`}</div>
       <div class="bd"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
       <span class="nmeta">${esc(x.org||'')}${x.budget?` · <b class="num">${esc(x.budget)}</b>`:''}${pt(x)} · ${opp(o)}</span>
       ${vrbLine(x, o)}${eligLine(x)}${evLine(x)}${prevLine(x)}${bidBox(x, o)}${rfpBlock(x)}${docBtns(x,'나라장터에서 보기')}</div></li>`,
-    bid: ({o,x}) => `<li data-no="${esc(x.no||'')}"><div class="st"><span class="tag ok">입찰공고</span>${itemNew(x)}${mkTag(x.no)}<span>마감 <b>${esc(md(x.deadline))}</b> <span class="dd ${ddN(x.deadline)<=7?'hot':''}">${ddTxt(x.deadline)}</span></span></div>
+    bid: ({o,x}) => `<li data-no="${esc(x.no||'')}"><div class="st">${jointTag(x)}<span class="tag ok">입찰공고</span>${itemNew(x)}${mkTag(x.no)}<span>마감 <b>${esc(md(x.deadline))}</b> <span class="dd ${ddN(x.deadline)<=7?'hot':''}">${ddTxt(x.deadline)}</span></span></div>
       <div class="bd"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
       <span class="nmeta">${esc(x.org||'')}${x.budget?` · <b class="num">${esc(x.budget)}</b>`:''}${pt(x)}${x.lic?' · '+esc(x.lic):''} · ${opp(o)}</span>
       ${vrbLine(x, o)}${eligLine(x)}${evLine(x)}${prevLine(x)}${bidBox(x, o)}${rfpBlock(x)}${(x.docs||[]).length?docBtns(x,'나라장터 공고 페이지'):''}</div></li>`
@@ -1194,7 +1198,7 @@ function renderPipe(){
   const list = rows[pipeTab];
   let body;
   if(pipeTab === 'pre'){
-    const op = list.filter(r => r.st === 'opinion'), wt = list.filter(r => r.st !== 'opinion');
+    const op = list.filter(r => r.st === 'opinion' || isJoint(r.x)), wt = list.filter(r => r.st !== 'opinion' && !isJoint(r.x));
     body = (op.length?`<ul class="prl">${op.map(li.pre).join('')}</ul>`:'<p class="muted small">의견 접수 중인 사전규격이 없습니다.</p>')
       + (wt.length?`<details class="prl"><summary>의견 마감 후 본공고를 기다리는 사전규격 ${wt.length}건</summary><ul class="prl">${wt.map(li.pre).join('')}</ul></details>`:'');
   } else body = list.length ? `<ul class="prl">${list.map(li[pipeTab]).join('')}</ul>` : '<p class="muted small">해당 단계의 사업이 없습니다.</p>';
